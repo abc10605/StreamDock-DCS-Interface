@@ -1107,7 +1107,34 @@ async function integrationTests(dcsRoot, biosDocDir) {
     }
 }
 
+// A NUL (or any control character) in a text file makes GitHub and editors treat it as binary and break the layout.
+// It crept into a README once when PowerShell turned a backtick-zero into a NUL.
+async function hygieneTests() {
+    await test('source, docs and settings files contain no control characters', () => {
+        const pluginRoot = path.resolve(__dirname, '..', '..');
+        const repoRoot = path.resolve(pluginRoot, '..');
+        const roots = [pluginRoot, ...['README.md', 'AGENTS.md', 'tools', 'docs'].map((name) => path.join(repoRoot, name))];
+        const textFile = /\.(md|js|cjs|json|html|svg|lua|txt|gitignore|gitattributes)$/i;
+        const bad = [];
+        const visit = (target) => {
+            if (!fs.existsSync(target)) return;
+            const stat = fs.statSync(target);
+            if (stat.isDirectory()) {
+                if (/^(node_modules|build|build-keepalive|release|log)$/.test(path.basename(target))) return;
+                for (const name of fs.readdirSync(target)) visit(path.join(target, name));
+            } else if (textFile.test(target)) {
+                const bytes = fs.readFileSync(target);
+                const index = bytes.findIndex((byte) => byte < 32 && byte !== 9 && byte !== 10 && byte !== 13);
+                if (index >= 0) bad.push(`${path.relative(repoRoot, target)} (byte 0x${bytes[index].toString(16)} at ${index})`);
+            }
+        };
+        roots.forEach(visit);
+        assert.deepEqual(bad, []);
+    });
+}
+
 (async () => {
+    await hygieneTests();
     await unitTests();
     await selectorRenderTests();
     const dcsRoot = await lookupTests();

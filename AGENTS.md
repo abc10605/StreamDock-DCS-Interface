@@ -69,6 +69,9 @@ tests fail on bind errors. After `npm run bundle`, also run the tests against th
 - The Property Inspector runs in a browser: no Node APIs; talk to the backend with `sendToPlugin` messages.
 - Keep the backend dependency-free apart from what is bundled; it must run on StreamDock's Node without a compiler.
 - Match the surrounding style; comments only where the code is not obvious.
+- When editing files from PowerShell, never put text with backticks in a double-quoted string: `` `0 `` becomes a NUL
+  character (it once broke a README), `` `n `` / `` `t `` become control characters. Use the edit tool, or single-quoted /
+  here-strings. A test checks that no text file contains control characters.
 - Never commit secrets. The `.gitignore` is a **whitelist** (plugin, tools, docs only); the user's own DCS files live next
   to the repo and must not be touched or committed. Push with a one-off
   `git -c "http.extraHeader=AUTHORIZATION: basic <base64 x-access-token:TOKEN>" push` and never store the token in files or
