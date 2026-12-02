@@ -21,7 +21,7 @@ const cleanItem = (item) => ({
 });
 
 function saveSelectorItems() {
-    $settings.selector_items = selItems.map(cleanItem);
+    writeSetting('selector_items', selItems.map(cleanItem));
 }
 
 function renderSelectorItems(items) {

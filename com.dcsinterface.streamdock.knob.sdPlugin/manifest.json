@@ -154,6 +154,35 @@
       "States": [
         { "Image": "static/keylabel.svg", "ShowTitle": false, "TitleAlignment": "center", "FontSize": "12" }
       ]
+    },
+    {
+      "UUID": "com.dcsinterface.streamdock.knob.condition",
+      "Name": "DCS Condition",
+      "Tooltip": "Pressing it sets a named condition; knobs and keys that follow the condition switch to their matching group",
+      "Icon": "static/condition.svg",
+      "PropertyInspectorPath": "propertyInspector/knob/index.html",
+      "Controllers": ["Knob"],
+      "DisableAutomaticStates": true,
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        { "Image": "static/condition.svg", "ShowTitle": false, "TitleAlignment": "center", "FontSize": "12" }
+      ]
+    },
+    {
+      "UUID": "com.dcsinterface.streamdock.knob.keycondition",
+      "Name": "DCS Key (Condition)",
+      "Tooltip": "Pressing it sets a named condition; knobs and keys that follow the condition switch to their matching group",
+      "Icon": "static/keycondition.svg",
+      "PropertyInspectorPath": "propertyInspector/knob/index.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        { "Image": "static/keycondition.svg", "ShowTitle": false, "TitleAlignment": "center", "FontSize": "12" }
+      ]
     }
+
   ]
 }

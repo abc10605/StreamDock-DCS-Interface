@@ -5,7 +5,7 @@ const path = require('path');
 
 const pluginDir = path.join(__dirname, '..', 'com.dcsinterface.streamdock.knob.sdPlugin');
 const UUID = 'com.dcsinterface.streamdock.knob';
-const ACTIONS = ['rotary', 'push', 'toggle', 'keypush', 'keyswitch', 'keyincrement', 'selector', 'keyselector', 'label', 'keylabel'];
+const ACTIONS = ['rotary', 'push', 'toggle', 'keypush', 'keyswitch', 'keyincrement', 'selector', 'keyselector', 'label', 'keylabel', 'condition', 'keycondition'];
 
 const text = {
     en: {
@@ -22,7 +22,9 @@ const text = {
             selector: ['DCS Mode Selector', 'Lists all positions of a DCS switch or all buttons of a mode group and highlights the active one; rotate to change it'],
             keyselector: ['DCS Key (Mode Selector)', 'Lists all positions of a DCS switch or all buttons of a mode group and highlights the active one; each press selects the next'],
             label: ['DCS Label', 'Shows a text label only: no DCS data, no commands'],
-            keylabel: ['DCS Key (Label)', 'Shows a text label only: no DCS data, no commands']
+            keylabel: ['DCS Key (Label)', 'Shows a text label only: no DCS data, no commands'],
+            condition: ['DCS Condition', 'Pressing it sets a named condition; knobs and keys that follow the condition switch to their matching group'],
+            keycondition: ['DCS Key (Condition)', 'Pressing it sets a named condition; knobs and keys that follow the condition switch to their matching group']
         }
     },
     zh_HK: {
@@ -39,7 +41,9 @@ const text = {
             selector: ['DCS 模式選擇器', '列出 DCS 開關的所有檔位或一組模式按鈕並反白目前的選項；旋轉即可切換'],
             keyselector: ['DCS 按鍵（模式選擇器）', '列出 DCS 開關的所有檔位或一組模式按鈕並反白目前的選項；每按一次選下一個'],
             label: ['DCS 標籤', '只顯示文字標籤：不讀取 DCS 資料，也不送出指令'],
-            keylabel: ['DCS 按鍵（標籤）', '只顯示文字標籤：不讀取 DCS 資料，也不送出指令']
+            keylabel: ['DCS 按鍵（標籤）', '只顯示文字標籤：不讀取 DCS 資料，也不送出指令'],
+            condition: ['DCS 條件', '按下後設定一個命名條件；跟隨該條件的旋鈕與按鍵會切換到對應的群組'],
+            keycondition: ['DCS 按鍵（條件）', '按下後設定一個命名條件；跟隨該條件的旋鈕與按鍵會切換到對應的群組']
         }
     },
     zh_CN: {
@@ -56,7 +60,9 @@ const text = {
             selector: ['DCS 模式选择器', '列出 DCS 开关的所有档位或一组模式按钮并高亮当前选项；旋转即可切换'],
             keyselector: ['DCS 按键（模式选择器）', '列出 DCS 开关的所有档位或一组模式按钮并高亮当前选项；每按一次选下一个'],
             label: ['DCS 标签', '只显示文字标签：不读取 DCS 数据，也不送出指令'],
-            keylabel: ['DCS 按键（标签）', '只显示文字标签：不读取 DCS 数据，也不送出指令']
+            keylabel: ['DCS 按键（标签）', '只显示文字标签：不读取 DCS 数据，也不送出指令'],
+            condition: ['DCS 条件', '按下后设定一个命名条件；跟随该条件的旋钮与按键会切换到对应的群组'],
+            keycondition: ['DCS 按键（条件）', '按下后设定一个命名条件；跟随该条件的旋钮与按键会切换到对应的群组']
         }
     }
 };

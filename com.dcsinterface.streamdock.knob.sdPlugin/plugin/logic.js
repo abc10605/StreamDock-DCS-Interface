@@ -143,6 +143,32 @@ function substringText(s, text) {
     return chars.slice(from, length === Infinity ? undefined : from + length).join('').trim();
 }
 
+// ---- conditions ---------------------------------------------------------------------------------------------------
+// A condition is a named value ("MODE" = "A") set by condition buttons. An action that follows a condition
+// (condition_name) carries a full settings copy per value in `variants`; the matching copy replaces its own settings.
+
+// The settings an action runs with: the variant for the condition's current value, else its own settings.
+function effectiveSettings(defaults, raw, conditionValue) {
+    if (!raw || !String(raw.condition_name ?? '').trim()) return raw;
+    const variants = raw.variants;
+    if (conditionValue === undefined || conditionValue === '' || !variants || typeof variants !== 'object'
+        || !Object.prototype.hasOwnProperty.call(variants, conditionValue)) return raw;
+    const variant = variants[conditionValue];
+    if (!variant || typeof variant !== 'object' || Array.isArray(variant)) return raw;
+    return { ...defaults, ...variant, condition_name: raw.condition_name, variants };
+}
+
+// What a condition button does to the condition: set a value ('' = back to the default), toggle it, or cycle a list.
+function nextConditionValue(s, current) {
+    const value = String(s.condition_value ?? '').trim();
+    if (s.condition_mode === 'toggle') return current === value ? '' : value;
+    if (s.condition_mode === 'cycle') {
+        const list = String(s.condition_values ?? '').split(',').map((item) => item.trim()).filter(Boolean);
+        return list.length ? list[(list.indexOf(current) + 1) % list.length] : current;
+    }
+    return value;
+}
+
 function isInteger(text) {
     return /^\s*[+-]?\d+\s*$/.test(String(text ?? ''));
 }
@@ -163,5 +189,5 @@ function parseExportPacket(message) {
 module.exports = {
     parseDecimal, addDecimal, compareDecimal, formatDecimal, toNumber,
     stepWithinRange, applyTicks, fractionInRange,
-    evaluateLamp, parseMapping, mapValue, scaleText, substringText, isInteger, parseExportPacket
+    evaluateLamp, parseMapping, mapValue, scaleText, substringText, effectiveSettings, nextConditionValue, isInteger, parseExportPacket
 };

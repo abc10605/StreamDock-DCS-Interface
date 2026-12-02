@@ -65,7 +65,7 @@ const DEFAULTS = {
 };
 
 // Key (Keypad) actions reuse the knob logic: keypush = push, keyswitch = toggle, keyincrement = rotary.
-const BEHAVIOR = { keypush: 'push', keyswitch: 'toggle', keyincrement: 'rotary', keyselector: 'selector', keylabel: 'label' };
+const BEHAVIOR = { keypush: 'push', keyswitch: 'toggle', keyincrement: 'rotary', keyselector: 'selector', keylabel: 'label', keycondition: 'condition' };
 const KEY_SIZE = { width: 112, height: 112 }; // N4 Pro LCD key, used until the host reports the real size
 DEFAULTS.keypush = { ...DEFAULTS.push, lamp_style: 'fill' };
 DEFAULTS.keyswitch = { ...DEFAULTS.toggle, lamp_style: 'fill' };
@@ -79,6 +79,14 @@ DEFAULTS.keyselector = { ...DEFAULTS.selector };
 // Label: static text, no DCS data and no commands (colours are '#rrggbb' from the colour inputs).
 DEFAULTS.label = { label: '', label_font_size: '', label_color: '#ffffff', label_bg: '#181c26', label_align: 'center', label_bold: true };
 DEFAULTS.keylabel = { ...DEFAULTS.label };
+// Conditions (see logic.effectiveSettings): every action can follow a named condition and carry a settings copy
+// per condition value; a condition button sets the value. The condition buttons themselves are not conditional.
+for (const kind of Object.keys(DEFAULTS)) DEFAULTS[kind] = { ...DEFAULTS[kind], condition_name: '', variants: {} };
+DEFAULTS.condition = {
+    condition_name: 'MODE', condition_mode: 'set', condition_value: '', condition_values: '',
+    label: '', lamp_style: 'fill', lamp_color: 'green'
+};
+DEFAULTS.keycondition = { ...DEFAULTS.condition };
 
 const runtime = new Map(); // context -> { kind, behavior, size, local, optimistic, lastImage, lastRenderAt, timers }
 
@@ -180,7 +188,9 @@ function renderNow(context, force) {
     if (!rt || !s) return;
     const size = rt.size || (BEHAVIOR[rt.kind] ? KEY_SIZE : null);
     let image;
-    if (rt.behavior === 'label') {
+    if (rt.behavior === 'condition') {
+        image = renderKnob({ ...conditionView(s) }, size);
+    } else if (rt.behavior === 'label') {
         image = renderLabel({
             text: s.label, fontSize: Number(s.label_font_size) || 0, color: s.label_color, background: s.label_bg,
             align: s.label_align, bold: s.label_bold
@@ -228,7 +238,7 @@ function refreshAll() {
 function track(context, kind, payload = {}) {
     let rt = runtime.get(context);
     if (!rt) {
-        rt = { kind, behavior: BEHAVIOR[kind] || kind, size: null, local: null, optimistic: null, latched: false, latchOptimistic: null, secondPhase: false, pressed: false, lastImage: '', lastRenderAt: 0, pendingForce: false };
+        rt = { kind, behavior: BEHAVIOR[kind] || kind, raw: null, size: null, local: null, optimistic: null, latched: false, latchOptimistic: null, secondPhase: false, pressed: false, lastImage: '', lastRenderAt: 0, pendingForce: false };
         runtime.set(context, rt);
     }
     if (payload.width > 0 && payload.height > 0) rt.size = { width: payload.width, height: payload.height };
@@ -240,6 +250,113 @@ function untrack(context) {
     if (!rt) return;
     for (const key of ['renderTimer', 'expiryTimer', 'pulseTimer']) clearTimeout(rt[key]);
     runtime.delete(context);
+}
+
+// ---- conditions -------------------------------------------------------------------------------------------------
+
+const conditions = new Map(); // condition name -> current value ('' / missing = no value: the actions use their own settings)
+const NO_LINKS = new Set(['label', 'condition']); // behaviours that never need a DCS connection
+const conditionValue = (name) => conditions.get(String(name ?? '').trim()) ?? '';
+const followedCondition = (raw) => String(raw?.condition_name ?? '').trim();
+
+function loadConditions(saved) {
+    conditions.clear();
+    for (const [name, value] of Object.entries(saved && typeof saved === 'object' ? saved : {})) {
+        if (typeof value === 'string' && value !== '') conditions.set(name, value);
+    }
+}
+
+function saveConditions() {
+    plugin.setGlobalSettings({ ...(Plugins.globalSettings || {}), conditions: Object.fromEntries(conditions) });
+}
+
+// The settings an action runs with (its own, or the variant of the condition it follows).
+function applyEffective(context) {
+    const rt = runtime.get(context);
+    if (!rt?.raw) return;
+    plugin[rt.kind].data[context] = L.effectiveSettings(DEFAULTS[rt.kind], rt.raw, conditionValue(followedCondition(rt.raw)));
+}
+
+function resetTransient(rt) {
+    Object.assign(rt, {
+        local: null, optimistic: null, latched: false, latchOptimistic: null, secondPhase: false,
+        biosOptimistic: null, selectorOptimistic: null
+    });
+}
+
+// A condition changed (name) or all were reloaded (undefined): re-resolve the followers and repaint them and the buttons.
+function applyConditions(name) {
+    for (const [context, rt] of runtime) {
+        if (rt.behavior === 'condition') {
+            scheduleRender(context, true);
+        } else if (rt.raw && (name === undefined || followedCondition(rt.raw) === name)) {
+            resetTransient(rt);
+            applyEffective(context);
+            if (!NO_LINKS.has(rt.behavior)) ensureLinks(plugin[rt.kind].data[context], rt.kind);
+            scheduleRender(context, true);
+        }
+    }
+}
+
+function setCondition(name, value) {
+    const key = String(name ?? '').trim();
+    if (!key || conditionValue(key) === value) return false;
+    if (value === '') conditions.delete(key);
+    else conditions.set(key, value);
+    saveConditions();
+    applyConditions(key);
+    return true;
+}
+
+function pressCondition(context, s) {
+    if (!s || !runtime.has(context)) return;
+    const name = followedCondition(s);
+    if (!name) {
+        plugin.showAlert(context);
+        return;
+    }
+    setCondition(name, L.nextConditionValue(s, conditionValue(name)));
+    scheduleRender(context, true);
+}
+
+function conditionView(s) {
+    const name = followedCondition(s);
+    const current = name ? conditionValue(name) : '';
+    const value = String(s.condition_value ?? '').trim();
+    const cycle = s.condition_mode === 'cycle';
+    const base = { lampStyle: s.lamp_style, lampColor: s.lamp_color };
+    if (!name) return { ...base, label: '', value: 'SET NAME', warn: true, lamp: null };
+    const lit = cycle ? current !== '' : current === value;
+    if (cycle) return { ...base, label: s.label || name, value: current || '--', lamp: lit ? 1 : 0 };
+    return { ...base, label: s.label || value || 'DEFAULT', value: null, labelOnly: true, lamp: lit ? 1 : 0 };
+}
+
+// What the Property Inspector can suggest and show: names and values in use on the visible pages, and the live values.
+function conditionCatalog() {
+    const values = new Map();
+    const add = (name, value) => {
+        const key = String(name ?? '').trim();
+        if (!key) return;
+        if (!values.has(key)) values.set(key, new Set());
+        if (value) values.get(key).add(String(value).trim());
+    };
+    for (const rt of runtime.values()) {
+        const raw = rt.raw;
+        if (!raw) continue;
+        add(raw.condition_name);
+        if (rt.behavior === 'condition') {
+            add(raw.condition_name, raw.condition_value);
+            for (const item of String(raw.condition_values ?? '').split(',')) add(raw.condition_name, item.trim());
+        } else {
+            for (const key of Object.keys(raw.variants && typeof raw.variants === 'object' ? raw.variants : {})) add(raw.condition_name, key);
+        }
+    }
+    for (const [name, value] of conditions) add(name, value);
+    return {
+        current: Object.fromEntries(conditions),
+        names: [...values.keys()].sort(),
+        values: Object.fromEntries([...values].map(([name, set]) => [name, [...set].sort()]))
+    };
 }
 
 // ExportScript always; DCS-BIOS only once an action (or the Property Inspector) needs it.
@@ -471,7 +588,9 @@ function handlePropertyInspector({ action, context, payload = {} }) {
     const reply = (body) => plugin.ws.send(JSON.stringify({
         event: 'sendToPropertyInspector', action, context, payload: body
     }));
-    const publishStatus = () => reply({ event: 'status', status: dcs.status(), bios: bios.status(), biosActive: bios.active });
+    const publishStatus = () => reply({
+        event: 'status', status: dcs.status(), bios: bios.status(), biosActive: bios.active, conditions: conditionCatalog()
+    });
     if (String(payload.cmd).startsWith('lookup')) {
         handleLookup(payload, reply);
         return;
@@ -514,12 +633,14 @@ function handlePropertyInspector({ action, context, payload = {} }) {
 const lifecycle = (kind, { links = true } = {}) => ({
     default: DEFAULTS[kind],
     _willAppear({ context, payload }) {
-        track(context, kind, payload);
+        track(context, kind, payload).raw = this.data[context];
+        applyEffective(context);
         if (links) ensureLinks(this.data[context], kind);
         scheduleRender(context, true);
     },
     _didReceiveSettings({ context, payload }) {
-        track(context, kind, payload);
+        track(context, kind, payload).raw = this.data[context];
+        applyEffective(context);
         if (links) ensureLinks(this.data[context], kind);
         scheduleRender(context, true);
     },
@@ -603,6 +724,23 @@ plugin.keyselector = new Actions({
 plugin.label = new Actions({ ...lifecycle('label', { links: false }) });
 plugin.keylabel = new Actions({ ...lifecycle('keylabel', { links: false }) });
 
+// Condition buttons: pressing one sets (or toggles / cycles) a named condition that other actions follow.
+plugin.condition = new Actions({
+    ...lifecycle('condition', { links: false }),
+    dialDown({ context }) { pressCondition(context, this.data[context]); },
+    touchTap({ context, payload }) {
+        if (payload.controller === 'Knob') pressCondition(context, this.data[context]);
+    }
+});
+
+plugin.keycondition = new Actions({
+    ...lifecycle('keycondition', { links: false }),
+    keyDown({ context, payload }) {
+        track(context, 'keycondition', payload);
+        pressCondition(context, this.data[context]);
+    }
+});
+
 plugin.keyincrement = new Actions({
     ...lifecycle('keyincrement'),
     keyDown({ context, payload }) {
@@ -615,6 +753,8 @@ plugin.didReceiveGlobalSettings = ({ payload: { settings } }) => {
     log.info('didReceiveGlobalSettings', settings);
     dcs.connect(settings?.connection);
     if (bios.active) bios.connect(settings?.bios);
+    loadConditions(settings?.conditions);
+    applyConditions();
 };
 
 process.on('exit', () => {

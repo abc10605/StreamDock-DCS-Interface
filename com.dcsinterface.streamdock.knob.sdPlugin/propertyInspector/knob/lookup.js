@@ -140,7 +140,7 @@ function setValues(values) {
     const applied = [];
     for (const [key, value] of Object.entries(values)) {
         if (!(key in defaults) || value === undefined) continue;
-        $settings[key] = value;
+        writeSetting(key, value);
         // some keys have one input per data source
         for (const el of document.querySelectorAll(`[data-key="${key}"]`)) {
             if (el.type === 'checkbox') el.checked = !!value;

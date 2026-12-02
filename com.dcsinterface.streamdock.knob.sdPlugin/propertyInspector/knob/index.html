@@ -10,6 +10,73 @@
 
 <body>
     <div class="sdpi-wrapper p-2">
+        <div id="variantBanner" class="variant-banner mb-2" hidden></div>
+
+        <section data-for="rotary push toggle selector label" class="mb-3">
+            <details id="variantDetails">
+                <summary class="text-info fw-bold">Conditions (optional) <span id="variantSummary" class="fw-normal text-secondary small"></span></summary>
+                <div class="mt-2">
+                    <div class="form-text mb-2">Give this knob or key a different function per group. Enter a condition name, add one variant per value, and let a Condition button set the value. Without a matching variant the default settings below are used.</div>
+                    <label class="form-label mb-0">Follow condition</label>
+                    <input type="text" class="form-control form-control-sm mb-2" data-key="condition_name" data-base="1" data-type="text" list="conditionNames" placeholder="Empty: always the same function (e.g. MODE)" autocomplete="off">
+                    <div data-if="condition_name:filled">
+                        <label class="form-label mb-0">Editing</label>
+                        <select id="variantSelect" class="form-select form-select-sm mb-1"></select>
+                        <div class="input-group input-group-sm mb-1">
+                            <input id="variantNew" type="text" class="form-control" list="conditionValues" maxlength="24" placeholder="New variant for the value..." autocomplete="off">
+                            <button id="variantAdd" class="btn btn-secondary">Add</button>
+                            <button id="variantRemove" class="btn btn-outline-danger" hidden>Remove</button>
+                        </div>
+                        <div class="form-text">A new variant starts as a copy of what you are editing now.</div>
+                        <div id="variantNow" class="form-text"></div>
+                    </div>
+                </div>
+            </details>
+        </section>
+
+        <section data-for="condition" class="mb-3">
+            <h6 class="text-info">Condition button</h6>
+            <div class="form-text mb-2">Pressing it sets a named condition. Knobs and keys that follow the same condition name (Conditions section of their settings) switch to the variant for its value.</div>
+            <label class="form-label mb-0">Condition name</label>
+            <input type="text" class="form-control form-control-sm mb-2" data-key="condition_name" data-type="text" list="conditionNames" placeholder="e.g. MODE" autocomplete="off">
+            <label class="form-label mb-0">When pressed</label>
+            <select class="form-select form-select-sm mb-2" data-key="condition_mode">
+                <option value="set">Set the value below</option>
+                <option value="toggle">Toggle the value below on / off</option>
+                <option value="cycle">Cycle through a list of values</option>
+            </select>
+            <div class="mb-2" data-if="condition_mode=set,toggle">
+                <label class="form-label mb-0">Value</label>
+                <input type="text" class="form-control form-control-sm" data-key="condition_value" data-type="text" list="conditionValues" maxlength="24" placeholder="e.g. A (empty: back to the default settings)" autocomplete="off">
+            </div>
+            <div class="mb-2" data-if="condition_mode=cycle">
+                <label class="form-label mb-0">Values (comma separated)</label>
+                <input type="text" class="form-control form-control-sm" data-key="condition_values" data-type="text" placeholder="e.g. A,B,C" autocomplete="off">
+            </div>
+            <div class="mb-2">
+                <label class="form-label mb-0">Label</label>
+                <input type="text" class="form-control form-control-sm" data-key="label" placeholder="e.g. A GROUP (empty: the value)" autocomplete="off">
+            </div>
+            <div class="row g-2 mb-2">
+                <div class="col-6">
+                    <label class="form-label mb-0">Lamp style</label>
+                    <select class="form-select form-select-sm" data-key="lamp_style">
+                        <option value="fill">Whole screen lights up</option>
+                        <option value="dot">Small indicator</option>
+                    </select>
+                </div>
+                <div class="col-6">
+                    <label class="form-label mb-0">Lamp color</label>
+                    <select class="form-select form-select-sm" data-key="lamp_color">
+                        <option value="green">Green</option>
+                        <option value="amber">Amber</option>
+                        <option value="red">Red</option>
+                        <option value="white">White</option>
+                    </select>
+                </div>
+            </div>
+            <div id="conditionNow" class="form-text">The button lights up while its value is the current one.</div>
+        </section>
 
         <section data-for="rotary push toggle" class="mb-3">
             <label class="form-label mb-0">Data source</label>
@@ -525,6 +592,9 @@
         </section>
     </div>
 
+    <datalist id="conditionNames"></datalist>
+    <datalist id="conditionValues"></datalist>
+
     <script src="../utils/common.js"></script>
     <script src="../utils/action.js"></script>
     <script src="../utils/axios.js"></script>
@@ -532,6 +602,7 @@
     <script src="lookup.js"></script>
     <script src="bios-lookup.js"></script>
     <script src="selector.js"></script>
+    <script src="variants.js"></script>
 </body>
 
 <style>
@@ -558,6 +629,22 @@
 
     summary {
         cursor: pointer;
+    }
+
+    .variant-banner {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        padding: 6px 8px;
+        border-left: 4px solid #ffb300;
+        border-radius: 4px;
+        background: #5a4300;
+        color: #ffe9a8;
+        font-size: 12px;
+    }
+
+    body.editing-variant .sdpi-wrapper {
+        border-left: 3px solid #ffb300;
     }
 
     .lk-list {

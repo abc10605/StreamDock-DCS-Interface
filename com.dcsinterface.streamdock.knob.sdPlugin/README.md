@@ -93,6 +93,24 @@ Property Inspector, the DCS-BIOS Lookup builds the list: **Create from positions
 (e.g. `PLT_HSD_DIS_MODE`: ECM / TID / NAV), or **Add as option** once per button of a group (e.g.
 `PLT_HUD_MODE_TAKEOFF`, `_CRUISE`, `_LAND`). Up to 12 options; columns are added as the list grows.
 
+**Conditions (switching groups)**: a *condition* is a named value (for example `MODE` = `A`) that *Condition buttons* set and
+that any other action can follow, so that one knob or key does something different per group.
+
+- **Condition button** (*DCS Condition* on a knob, *DCS Key (Condition)* on a key): settings `condition_name`, `condition_mode`
+  and `condition_value` / `condition_values`. *Set* sets the value (an empty value goes back to the default settings),
+  *Toggle* sets it and clears it on the next press, *Cycle* steps through a comma-separated list (`A,B,C`). The button shows
+  its label (or the value) and lights up while its value is the current one, like a radio button; a cycle button shows the
+  current value instead. The condition values are kept with the global settings, so they survive a restart.
+- **Following a condition** (*Conditions (optional)* at the top of the settings of every other action except the condition
+  buttons): enter the condition name, then add one **variant** per value. A variant is a complete copy of the action's
+  settings (a new one starts as a copy of what you were editing), so group A can be a UHF dial on DCS-BIOS and group B a
+  different control on ExportScript. The *Editing* list switches the form between the default settings and the variants;
+  while a variant is shown the page gets an amber bar so the wrong set is not edited by accident. When the condition has a
+  value with a variant, that variant is used; otherwise (no value, or no variant for it) the default settings are used.
+  Settings: `condition_name` and `variants` (`{ "<value>": { ...settings } }`); labels, selectors and keys can follow too.
+- Switching resets what the action remembers (the rotary's own value, the second-press state, optimistic values). Conditions
+  with different names are independent. The names and values on the visible pages are offered as suggestions.
+
 The lamp can be a small indicator (default on knobs) or light up the **whole screen** (default on keys), in green,
 amber, red or white (*Display > Lamp style / Lamp color*). Original plugin equivalents: momentary button with lamp and
 the UFC / text display buttons = *Key (Momentary)* (value text from a DCS ID or BIOS control, with mapping); switch input

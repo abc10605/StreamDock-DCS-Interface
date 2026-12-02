@@ -42,5 +42,13 @@
     "Name": "DCS 按键（标签）",
     "Tooltip": "只显示文字标签：不读取 DCS 数据，也不送出指令"
   },
+  "com.dcsinterface.streamdock.knob.condition": {
+    "Name": "DCS 条件",
+    "Tooltip": "按下后设定一个命名条件；跟随该条件的旋钮与按键会切换到对应的群组"
+  },
+  "com.dcsinterface.streamdock.knob.keycondition": {
+    "Name": "DCS 按键（条件）",
+    "Tooltip": "按下后设定一个命名条件；跟随该条件的旋钮与按键会切换到对应的群组"
+  },
   "Localization": {}
 }

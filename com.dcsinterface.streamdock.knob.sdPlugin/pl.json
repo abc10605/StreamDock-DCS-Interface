@@ -42,5 +42,13 @@
     "Name": "DCS Key (Label)",
     "Tooltip": "Shows a text label only: no DCS data, no commands"
   },
+  "com.dcsinterface.streamdock.knob.condition": {
+    "Name": "DCS Condition",
+    "Tooltip": "Pressing it sets a named condition; knobs and keys that follow the condition switch to their matching group"
+  },
+  "com.dcsinterface.streamdock.knob.keycondition": {
+    "Name": "DCS Key (Condition)",
+    "Tooltip": "Pressing it sets a named condition; knobs and keys that follow the condition switch to their matching group"
+  },
   "Localization": {}
 }

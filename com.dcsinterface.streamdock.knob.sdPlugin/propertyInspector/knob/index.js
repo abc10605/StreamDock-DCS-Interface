@@ -66,8 +66,9 @@ const DEFAULTS = {
     }
 };
 // Key actions use the same settings as their knob counterpart: keypush = push, keyswitch = toggle, keyincrement = rotary.
-const BEHAVIOR = { keypush: 'push', keyswitch: 'toggle', keyincrement: 'rotary', keyselector: 'selector', keylabel: 'label' };
+const BEHAVIOR = { keypush: 'push', keyswitch: 'toggle', keyincrement: 'rotary', keyselector: 'selector', keylabel: 'label', keycondition: 'condition' };
 const KEY_DEFAULTS = { lamp_style: 'fill' };
+DEFAULTS.condition = { condition_name: 'MODE', condition_mode: 'set', condition_value: '', condition_values: '', label: '', lamp_style: 'fill', lamp_color: 'green' };
 DEFAULTS.label = { label: '', label_font_size: '', label_color: '#ffffff', label_bg: '#181c26', label_align: 'center', label_bold: true };
 DEFAULTS.selector = { label: '', bios_module: '', selector_wrap: true, selector_tap: false, invert_direction: false, lamp_color: 'green' };
 const COMMAND_TITLES = {
@@ -81,7 +82,28 @@ const DEFAULT_BIOS = { group: '239.255.50.10', rxPort: 5010, txPort: 7778 };
 const actionName = () => $action.split('.').pop();
 const isKey = () => actionName() in BEHAVIOR;
 const kind = () => BEHAVIOR[actionName()] || actionName();
-const defaultsFor = () => ({ ...(DEFAULTS[kind()] || {}), ...(isKey() && kind() !== 'selector' ? KEY_DEFAULTS : {}) });
+const defaultsFor = () => ({
+    ...(DEFAULTS[kind()] || {}),
+    ...(isKey() && !['selector', 'condition'].includes(kind()) ? KEY_DEFAULTS : {}),
+    ...(kind() === 'condition' ? {} : { condition_name: '' })
+});
+
+// Conditions: an action follows a named condition and carries a settings copy per value in `variants` (see
+// plugin/logic.effectiveSettings). `editing` is the variant whose settings the form shows (null = the default settings).
+// Every setting is written through writeSetting() so it lands in the variant being edited.
+let editing = null;
+const variantsOf = (base) => (base && typeof base.variants === 'object' && base.variants) || {};
+// Settings of the action itself (the condition it follows), never part of a variant.
+const isBaseField = (el) => 'base' in el.dataset || el.dataset.key === 'condition_name';
+function writeSetting(key, value, baseOnly = false) {
+    if (editing === null || baseOnly) {
+        $settings[key] = value;
+        return;
+    }
+    const variants = { ...variantsOf($settings) };
+    variants[editing] = { ...(variants[editing] || {}), [key]: value };
+    $settings.variants = variants;
+}
 const fields = () => $('[data-key]', true);
 let pollTimer = null;
 let currentSource = 'bios';
@@ -102,13 +124,20 @@ function validate(el) {
 }
 
 function applyKind() {
-    for (const el of $('[data-for], [data-src], [data-needs], [data-unless]', true)) {
+    const checked = (key) => [...document.querySelectorAll(`[data-key="${key}"]`)].some((box) => box.checked);
+    // data-if="key=a,b" (the field's value is one of them) or "key:filled" (the field is not empty)
+    const ifOk = (rule) => {
+        const match = /^([a-z_]+)([=:])(.*)$/.exec(rule || '');
+        if (!match) return true;
+        const value = (document.querySelector(`[data-key="${match[1]}"]`)?.value ?? '').trim();
+        return match[2] === ':' ? value !== '' : match[3].split(',').includes(value);
+    };
+    for (const el of $('[data-for], [data-src], [data-needs], [data-unless], [data-if]', true)) {
         const kindOk = !el.dataset.for || el.dataset.for.split(' ').includes(kind());
         const sourceOk = !el.dataset.src || el.dataset.src === currentSource;
         const keyHidden = isKey() && el.dataset.hideForKey === kind();
-        const checked = (key) => [...document.querySelectorAll(`[data-key="${key}"]`)].some((box) => box.checked);
         const needsOk = (!el.dataset.needs || checked(el.dataset.needs)) && (!el.dataset.unless || !checked(el.dataset.unless));
-        el.hidden = !(kindOk && sourceOk && needsOk) || keyHidden;
+        el.hidden = !(kindOk && sourceOk && needsOk && ifOk(el.dataset.if)) || keyHidden;
     }
     $dom.commandTitle.textContent = (isKey() && kind() === 'rotary') ? 'Press command (each press sends the new value)' : (COMMAND_TITLES[kind()] || 'DCS Command');
     for (const label of $('[data-invert-label]', true)) {
@@ -122,20 +151,25 @@ function updateMappingVisibility() {
     $dom.mappingRow.hidden = $dom.passthrough.checked;
 }
 
-function fillSettings(settings) {
+// `base` is the action's saved settings; the form shows them, or the variant being edited.
+function fillSettings(base) {
     const defaults = defaultsFor();
+    if (editing !== null && !Object.prototype.hasOwnProperty.call(variantsOf(base), editing)) editing = null;
+    const settings = editing === null ? base : variantsOf(base)[editing];
     if (settings.disable_release_check) { // the old checkbox: sending nothing on release is now an empty release value
-        for (const key of ['release_value', 'bios_release_arg']) { settings[key] = ''; $settings[key] = ''; }
+        for (const key of ['release_value', 'bios_release_arg']) { settings[key] = ''; writeSetting(key, ''); }
         settings.disable_release_check = false;
-        $settings.disable_release_check = false;
+        writeSetting('disable_release_check', false);
     }
     for (const el of fields()) {
         const key = el.dataset.key;
         if (!(key in defaults)) continue;
-        let value = settings[key];
+        const baseOnly = isBaseField(el);
+        const source = baseOnly ? base : settings;
+        let value = source[key];
         if (value === undefined) {
-            value = key === 'source' ? inferSource(settings) : defaults[key];
-            $settings[key] = value;
+            value = key === 'source' ? inferSource(source) : defaults[key];
+            writeSetting(key, value, baseOnly);
         }
         if (el.type === 'checkbox') el.checked = !!value;
         else el.value = value;
@@ -149,6 +183,7 @@ function fillSettings(settings) {
         || String(settings.substr_start ?? '').trim() !== '' || String(settings.substr_length ?? '').trim() !== '';
     if (formatting) $dom.formatDetails.open = true;
     if (kind() === 'selector') renderSelectorItems(settings.selector_items);
+    renderVariantUi(base);
 }
 
 function describeStatus(status) {
@@ -236,6 +271,7 @@ const $propEvent = {
             showConnection(payload.status);
             if (payload.biosActive) showBiosConnection(payload.bios);
             summarizeConnection(payload);
+            if (payload.conditions) updateConditionInfo(payload.conditions);
         } else if (name === 'values') {
             $dom.values.hidden = false;
             $dom.values.value = `${payload.module || 'module unknown'}\n${payload.text || '(no values received yet)'}`;
@@ -246,7 +282,7 @@ const $propEvent = {
 for (const el of fields()) {
     el.on('change', () => {
         const key = el.dataset.key;
-        $settings[key] = el.type === 'checkbox' ? el.checked : el.value.trim();
+        writeSetting(key, el.type === 'checkbox' ? el.checked : el.value.trim(), isBaseField(el));
         validate(el);
         for (const other of document.querySelectorAll(`[data-key="${key}"]`)) { // one setting, one input per data source
             if (other === el) continue;
@@ -254,7 +290,8 @@ for (const el of fields()) {
             else other.value = el.value;
         }
         if (key === 'string_monitor_passthrough_check') updateMappingVisibility();
-        if (['second_press_enabled', 'label_only', 'scale_enabled'].includes(key)) applyKind();
+        if (['second_press_enabled', 'label_only', 'scale_enabled', 'condition_name', 'condition_mode'].includes(key)) applyKind();
+        if (key === 'condition_name') renderVariantUi($settings);
         if (key === 'source') {
             currentSource = el.value;
             applyKind();
