@@ -174,7 +174,9 @@ function fillBiosRotary(c) {
         bios_step: variable && isNum(variable.step) ? String(variable.step) : '',
         ...labelFor(c)
     });
-    const how = hasInput(c, 'fixed_step') ? 'INC / DEC per tick' : (variable ? 'analog steps' : 'absolute positions');
+    const springBack = hasInput(c, 'set_state') && Array.isArray(c.positions) && c.positions.map((p) => String(p).toUpperCase()).join('/') === 'DOWN/OFF/UP';
+    const how = springBack ? 'spring-return dial: each tick presses it up / down and releases it (Dial type: Automatic)'
+        : (hasInput(c, 'fixed_step') ? 'INC / DEC per tick' : (variable ? 'analog steps' : 'absolute positions'));
     return `Rotation filled (${applied.length} fields): ${how}.`;
 }
 

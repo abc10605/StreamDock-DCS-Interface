@@ -180,6 +180,14 @@ has no stored source: if it carries ExportScript IDs it stays on ExportScript, o
 - **Rotary**: selectors (`fixed_step`) send `INC` / `DEC` per tick, so the knob never needs to know the current value;
   analog dials (`variable_step`) send `+N` / `-N`; *Wrap around* sends absolute positions (`set_state`) that wrap at
   the ends. **Push / Switch** send the arguments you choose (`1` / `0`, or `TOGGLE`).
+- **Spring-return dials** (*Dial type*, rotary only): some cockpit controls rest in the middle and spring back, such as
+  the F-14 radio frequency thumbwheels (`PLT_UHF1_*_DIAL`, `RIO_VUHF_*_DIAL`: positions `DOWN` / `OFF` / `UP`, 0 / 1 / 2).
+  `INC` would leave them pushed to `UP`, where they keep stepping the frequency until something returns them. With
+  *Automatic* (default; it recognises the `DOWN` / `OFF` / `UP` pattern) or *Spring-return*, every tick sends the end
+  position and, 60 ms later, the middle position again; several ticks become several clicks 160 ms apart (queued, never
+  overlapping, at most about 2.5 s ahead), and the release is sent even if the page changes in between. *Normal* forces
+  plain `INC` / `DEC`. Other three-position switches that stay where they are (for example `ON` / `OFF` / `TNG`) are not
+  affected unless you choose *Spring-return*. Setting: `bios_spring` (`auto` / `on` / `off`).
 - **Display**: the value comes from the control's output (`address` / `mask` / `shift_by` in the stream); selector
   positions are shown by name (`OFF`, `TEST`, ...), text displays as text, and a *state control* drives the lamp.
 - **DCS-BIOS Lookup (auto-fill)**: reads `Saved Games\DCS*\Scripts\DCS-BIOS\doc\json` (found automatically; the newest

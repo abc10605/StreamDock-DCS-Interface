@@ -137,6 +137,15 @@
                     <input class="form-check-input" type="checkbox" id="biosInvert" data-key="invert_direction" data-type="check">
                     <label class="form-check-label" for="biosInvert" data-invert-label>Invert rotation direction</label>
                 </div>
+                <div class="mb-2">
+                    <label class="form-label mb-0">Dial type</label>
+                    <select class="form-select form-select-sm" data-key="bios_spring">
+                        <option value="auto">Automatic (DOWN / OFF / UP dials spring back)</option>
+                        <option value="on">Spring-return: each tick presses and releases</option>
+                        <option value="off">Normal: INC / DEC per tick</option>
+                    </select>
+                    <div class="form-text">Spring-return dials (e.g. the F-14 radio frequency thumbwheels) rest in the middle: every tick pushes them to one end and back. Without this they stay pushed and keep stepping.</div>
+                </div>
                 <div class="form-text">Selectors step with INC / DEC, analog dials with +/- steps.</div>
             </div>
             <div data-for="toggle">

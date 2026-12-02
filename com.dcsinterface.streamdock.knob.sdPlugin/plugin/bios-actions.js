@@ -5,6 +5,9 @@ const docs = require('./bios-docs');
 const OPTIMISTIC_MS = 600;
 const PULSE_STEP_LIMIT = 20;
 const DEFAULT_VARIABLE_STEP = 3200;
+const SPRING_HOLD_MS = 60; // how long a spring-return dial is held at its end
+const SPRING_STEP_MS = 160; // from one click to the next
+const SPRING_BACKLOG_MS = 2500;
 
 const identifierOk = (id) => /^[A-Za-z0-9_]+$/.test(String(id ?? ''));
 const argumentOk = (value) => /^[A-Za-z0-9_+-]+$/.test(String(value ?? '').trim());
@@ -101,10 +104,50 @@ function createBiosActions({ plugin, bios, runtime, scheduleRender, getDocDir, t
         return Number.isFinite(max) ? next : Math.max(0, next);
     }
 
+    // Spring-return dials (the F-14 radio frequency thumbwheels, rocker switches): the cockpit control rests in the middle,
+    // is pushed to one end and springs back. Left at an end it keeps stepping, so every tick is a press and a release.
+    const isDownOffUp = (c) => inputOf(c, 'set_state')?.max === 2
+        && Array.isArray(c.positions) && c.positions.map((p) => String(p).toUpperCase()).join('/') === 'DOWN/OFF/UP';
+
+    function springMode(s, c) {
+        if (!c || !hasInterface(c, 'set_state') || !Number.isFinite(inputOf(c, 'set_state').max) || inputOf(c, 'set_state').max < 2) return false;
+        if (s.bios_spring === 'on') return true;
+        return s.bios_spring !== 'off' && isDownOffUp(c);
+    }
+
+    function springRotate(context, s, c, ticks) {
+        const rt = runtime.get(context);
+        const max = inputOf(c, 'set_state').max;
+        const direction = s.invert_direction ? -ticks : ticks;
+        const count = Math.min(Math.abs(direction), PULSE_STEP_LIMIT);
+        const now = Date.now();
+        const start = Math.max(now, rt.springFreeAt || 0);
+        if (start - now > SPRING_BACKLOG_MS) return; // a fast spin must not queue up minutes of clicks
+        const toEnd = `${c.id} ${direction > 0 ? max : 0}`;
+        const toMiddle = `${c.id} ${Math.floor(max / 2)}`;
+        for (let i = 0; i < count; i++) {
+            const at = start + i * SPRING_STEP_MS - now;
+            if (i === 0 && at <= 0) {
+                if (!bios.sendLines([toEnd])) {
+                    plugin.showAlert(context);
+                    return;
+                }
+            } else {
+                setTimeout(() => bios.sendLines([toEnd]), at);
+            }
+            setTimeout(() => bios.sendLines([toMiddle]), at + SPRING_HOLD_MS);
+        }
+        rt.springFreeAt = start + count * SPRING_STEP_MS;
+    }
+
     function rotate(context, s, ticks) {
         if (!Number.isFinite(ticks) || ticks === 0) return;
         const rt = runtime.get(context);
         const c = controlOf(s, s.bios_control);
+        if (springMode(s, c)) {
+            springRotate(context, s, c, ticks);
+            return;
+        }
         const cycle = !!s.increment_cycle_allowed_check;
         const mode = c && pickRotateMode(c, cycle);
         if (!mode) {

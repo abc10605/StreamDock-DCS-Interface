@@ -283,7 +283,13 @@ function makeFakeBiosDocs() {
         control('LED_STATE', 'led', 'State lamp', [], [out(102, 2, 1, 1)]),
         control('SW_TOGGLE', 'toggle_switch', 'Toggle switch',
             [{ interface: 'action', argument: 'TOGGLE', description: 'toggle' }], [out(106, 4, 2, 1)]),
-        control('DISP', 'display', 'Text display', [], [{ address: 110, max_length: 4, suffix: '', type: 'string', description: '' }])
+        control('DISP', 'display', 'Text display', [], [{ address: 110, max_length: 4, suffix: '', type: 'string', description: '' }]),
+        control('UHF_DIAL', 'selector', 'Spring-return thumbwheel',
+            [{ interface: 'fixed_step', description: 'step' }, { interface: 'set_state', max_value: 2, description: 'set' }],
+            [out(108, 3, 0, 2)], { positions: ['DOWN', 'OFF', 'UP'] }),
+        control('LATCH3', 'selector', 'Three-position switch that stays where it is',
+            [{ interface: 'fixed_step', description: 'step' }, { interface: 'set_state', max_value: 2, description: 'set' }],
+            [out(108, 12, 2, 2)], { positions: ['LEFT', 'MID', 'RIGHT'] })
     ]);
     fs.writeFileSync(path.join(dir, 'F-TEST.json'), JSON.stringify({ Panel: controls }));
     fs.writeFileSync(path.join(dir, 'CommonData.json'), JSON.stringify({ Common: {} }));
@@ -343,7 +349,7 @@ async function biosTests() {
         assert.equal(knob.positions[3], 'P3');
         assert.equal(docs.getControl(docDir, 'F-TEST', 'MISSING'), null);
         const rows = docs.lookupRows(docDir, 'F-TEST');
-        assert.equal(rows.length, 6);
+        assert.equal(rows.length, 8);
         assert.deepEqual(rows.find((r) => r[0] === 'DIAL_VAR')[4], [['variable_step', 65535, '', 3200]]);
     });
     return docDir;
@@ -754,7 +760,7 @@ async function integrationTests(dcsRoot, biosDocDir) {
             assert.equal(init.aircraft, 'F-TEST');
             emit('sendToPlugin', 'rotary', 'R1', { cmd: 'biosData', path: biosDocDir, module: 'F-TEST' });
             const chunk = (await waitFor(() => replies('biosData')[0], 'biosData')).payload;
-            assert.equal(chunk.total, 6);
+            assert.equal(chunk.total, 8);
             assert.equal(chunk.rows.find((r) => r[0] === 'KNOB_SEL')[6][3], 'P3');
             emit('sendToPlugin', 'rotary', 'R1', { cmd: 'biosData', path: biosDocDir, module: 'NOPE' });
             const error = (await waitFor(() => replies('biosError')[0], 'biosError')).payload;
@@ -969,6 +975,70 @@ async function integrationTests(dcsRoot, biosDocDir) {
             assert.equal(alerts('LB1') + alerts('LB2'), alertsBefore);
             emit('didReceiveSettings', 'label', 'LB2', { settings: { label: 'NEW TEXT' }, controller: 'Knob', width: 176, height: 112 });
             await waitFor(() => lastSvg('LB2').includes('>NEW TEXT<'), 'redrawn label');
+        });
+
+        await test('spring-return dials (DOWN / OFF / UP) press and release per tick instead of staying pushed', async () => {
+            const base = { source: 'bios', bios_module: 'F-TEST' };
+            const recorded = async (count, from) => {
+                await waitFor(() => biosCommands.length >= from + count, `${count} DCS-BIOS commands after #${from}, have ${JSON.stringify(biosCommands.slice(from))}`);
+                await sleep(450);
+                return biosCommands.slice(from);
+            };
+            appear('rotary', 'SP1', { ...base, bios_control: 'UHF_DIAL' });
+            appear('rotary', 'SP2', { ...base, bios_control: 'UHF_DIAL', invert_direction: true });
+            appear('rotary', 'SP3', { ...base, bios_control: 'UHF_DIAL', bios_spring: 'off' });
+            appear('rotary', 'SP4', { ...base, bios_control: 'LATCH3' });
+            appear('rotary', 'SP5', { ...base, bios_control: 'LATCH3', bios_spring: 'on' });
+            appearKey('keyincrement', 'SP6', { ...base, bios_control: 'UHF_DIAL' });
+            appear('rotary', 'SP7', { ...base, bios_control: 'KNOB_SEL' });
+            await waitFor(() => ['SP1', 'SP2', 'SP3', 'SP4', 'SP5', 'SP6', 'SP7'].every((c) => images(c).length), 'SP images');
+            await sleep(300);
+
+            let from = biosCommands.length;
+            const started = Date.now();
+            emit('dialRotate', 'rotary', 'SP1', { ticks: 1 });
+            await waitFor(() => biosCommands.length > from, 'first press');
+            assert.ok(Date.now() - started < 120, 'the first click is not delayed');
+            assert.deepEqual(await recorded(2, from), ['UHF_DIAL 2\n', 'UHF_DIAL 1\n'], 'one tick up: pushed to UP, back to the middle, nothing else');
+
+            from = biosCommands.length;
+            emit('dialRotate', 'rotary', 'SP1', { ticks: -2 });
+            assert.deepEqual(await recorded(4, from), ['UHF_DIAL 0\n', 'UHF_DIAL 1\n', 'UHF_DIAL 0\n', 'UHF_DIAL 1\n'], 'two ticks down: two clicks, ends in the middle');
+
+            from = biosCommands.length;
+            emit('dialRotate', 'rotary', 'SP1', { ticks: 1 });
+            emit('dialRotate', 'rotary', 'SP1', { ticks: 1 });
+            assert.deepEqual(await recorded(4, from), ['UHF_DIAL 2\n', 'UHF_DIAL 1\n', 'UHF_DIAL 2\n', 'UHF_DIAL 1\n'], 'quick ticks are queued, never overlapped');
+
+            from = biosCommands.length;
+            emit('dialRotate', 'rotary', 'SP2', { ticks: 1 });
+            assert.deepEqual(await recorded(2, from), ['UHF_DIAL 0\n', 'UHF_DIAL 1\n'], 'invert direction');
+
+            from = biosCommands.length;
+            emit('dialRotate', 'rotary', 'SP3', { ticks: 1 });
+            assert.deepEqual(await recorded(1, from), ['UHF_DIAL INC\n'], 'dial type Normal: plain INC');
+
+            from = biosCommands.length;
+            emit('dialRotate', 'rotary', 'SP4', { ticks: 1 });
+            assert.deepEqual(await recorded(1, from), ['LATCH3 INC\n'], 'a three-position switch that stays put is not a spring dial');
+
+            from = biosCommands.length;
+            emit('dialRotate', 'rotary', 'SP5', { ticks: 1 });
+            assert.deepEqual(await recorded(2, from), ['LATCH3 2\n', 'LATCH3 1\n'], 'dial type Spring-return forces it');
+
+            from = biosCommands.length;
+            emit('keyDown', 'keyincrement', 'SP6', { controller: 'Keypad' });
+            assert.deepEqual(await recorded(2, from), ['UHF_DIAL 2\n', 'UHF_DIAL 1\n'], 'a key press is one click');
+
+            from = biosCommands.length;
+            emit('dialRotate', 'rotary', 'SP7', { ticks: 1 });
+            assert.deepEqual(await recorded(1, from), ['KNOB_SEL INC\n'], 'ordinary selectors are unchanged');
+
+            from = biosCommands.length;
+            emit('dialRotate', 'rotary', 'SP1', { ticks: 1 });
+            await waitFor(() => biosCommands.length > from, 'press');
+            emit('willDisappear', 'rotary', 'SP1', { settings: {} });
+            assert.deepEqual(await recorded(2, from), ['UHF_DIAL 2\n', 'UHF_DIAL 1\n'], 'the dial is released even when the action disappears in between');
         });
 
         await test('scaling shows analog values as degrees / percent (DCS-BIOS and ExportScript, knob and key)', async () => {

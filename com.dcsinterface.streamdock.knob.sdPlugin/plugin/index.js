@@ -52,7 +52,8 @@ const DEFAULTS = {
         increment_value: '0.1', increment_min: '0', increment_max: '1',
         increment_cycle_allowed_check: false, invert_direction: false,
         push_enabled: false, push_device_id: '', push_button_id: '',
-        ...BIOS_COMMON, ...BIOS_PUSH, bios_step: '', bios_push_control: ''
+        ...BIOS_COMMON, ...BIOS_PUSH, bios_step: '', bios_push_control: '',
+        bios_spring: 'auto' // 'auto' (DOWN/OFF/UP dials), 'on' or 'off': press and release per tick, see bios-actions.js
     },
     push: { ...DISPLAY_DEFAULTS, label_only: false, ...PUSH_VALUES, device_id: '', button_id: '', ...BIOS_COMMON, ...BIOS_PUSH, ...SECOND_PRESS },
     toggle: {
