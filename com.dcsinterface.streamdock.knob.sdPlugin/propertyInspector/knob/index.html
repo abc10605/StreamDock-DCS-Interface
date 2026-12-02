@@ -373,68 +373,73 @@
                     <input type="text" class="form-control form-control-sm" data-key="bios_value_control" data-type="text" placeholder="Optional control name" autocomplete="off">
                     <div class="form-text" data-for="rotary">Empty: shows the rotary control's own value (selector positions are shown by name).</div>
                 </div>
-                <div class="form-check mb-2">
-                    <input class="form-check-input" type="checkbox" id="passthrough" data-key="string_monitor_passthrough_check" data-type="check">
-                    <label class="form-check-label" for="passthrough">Display value unaltered</label>
-                </div>
-                <div class="mb-2" id="mappingRow">
-                    <label class="form-label mb-0">Map value to text</label>
-                    <textarea class="form-control form-control-sm" rows="2" data-key="string_monitor_mapping" placeholder="0.0=OFF,0.1=NAV,0.2=ARM"></textarea>
-                </div>
-                <div class="form-check mb-2">
-                    <input class="form-check-input" type="checkbox" id="scaleOn" data-key="scale_enabled" data-type="check">
-                    <label class="form-check-label" for="scaleOn">Scale the number (e.g. 0..65535 shown as degrees)</label>
-                </div>
-                <div data-needs="scale_enabled" class="mb-2">
-                    <div class="d-flex gap-1 mb-1">
-                        <button type="button" class="btn btn-sm btn-secondary" data-scale-preset="degrees">0..65535 to 0..360 °</button>
-                        <button type="button" class="btn btn-sm btn-secondary" data-scale-preset="percent">0..65535 to 0..100 %</button>
-                    </div>
-                    <div class="row g-2 mb-1">
-                        <div class="col-3">
-                            <label class="form-label mb-0">Input min</label>
-                            <input type="text" class="form-control form-control-sm" data-key="scale_in_min" data-type="number" placeholder="0" autocomplete="off">
+                <details id="formatDetails" class="mb-2">
+                    <summary class="text-info fw-bold">Value formatting (mapping, scaling, substring)</summary>
+                    <div class="mt-2">
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="passthrough" data-key="string_monitor_passthrough_check" data-type="check">
+                            <label class="form-check-label" for="passthrough">Display value unaltered</label>
                         </div>
-                        <div class="col-3">
-                            <label class="form-label mb-0">Input max</label>
-                            <input type="text" class="form-control form-control-sm" data-key="scale_in_max" data-type="number" placeholder="65535" autocomplete="off">
+                        <div class="mb-2" id="mappingRow">
+                            <label class="form-label mb-0">Map value to text</label>
+                            <textarea class="form-control form-control-sm" rows="2" data-key="string_monitor_mapping" placeholder="0.0=OFF,0.1=NAV,0.2=ARM"></textarea>
                         </div>
-                        <div class="col-3">
-                            <label class="form-label mb-0">Shown min</label>
-                            <input type="text" class="form-control form-control-sm" data-key="scale_out_min" data-type="number" placeholder="0" autocomplete="off">
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="scaleOn" data-key="scale_enabled" data-type="check">
+                            <label class="form-check-label" for="scaleOn">Scale the number (e.g. 0..65535 shown as degrees)</label>
                         </div>
-                        <div class="col-3">
-                            <label class="form-label mb-0">Shown max</label>
-                            <input type="text" class="form-control form-control-sm" data-key="scale_out_max" data-type="number" placeholder="360" autocomplete="off">
+                        <div data-needs="scale_enabled" class="mb-2">
+                            <div class="d-flex gap-1 mb-1">
+                                <button type="button" class="btn btn-sm btn-secondary" data-scale-preset="degrees">0..65535 to 0..360 °</button>
+                                <button type="button" class="btn btn-sm btn-secondary" data-scale-preset="percent">0..65535 to 0..100 %</button>
+                            </div>
+                            <div class="row g-2 mb-1">
+                                <div class="col-3">
+                                    <label class="form-label mb-0">Input min</label>
+                                    <input type="text" class="form-control form-control-sm" data-key="scale_in_min" data-type="number" placeholder="0" autocomplete="off">
+                                </div>
+                                <div class="col-3">
+                                    <label class="form-label mb-0">Input max</label>
+                                    <input type="text" class="form-control form-control-sm" data-key="scale_in_max" data-type="number" placeholder="65535" autocomplete="off">
+                                </div>
+                                <div class="col-3">
+                                    <label class="form-label mb-0">Shown min</label>
+                                    <input type="text" class="form-control form-control-sm" data-key="scale_out_min" data-type="number" placeholder="0" autocomplete="off">
+                                </div>
+                                <div class="col-3">
+                                    <label class="form-label mb-0">Shown max</label>
+                                    <input type="text" class="form-control form-control-sm" data-key="scale_out_max" data-type="number" placeholder="360" autocomplete="off">
+                                </div>
+                            </div>
+                            <div class="row g-2 mb-1">
+                                <div class="col-6">
+                                    <label class="form-label mb-0">Decimals</label>
+                                    <input type="text" class="form-control form-control-sm" data-key="scale_decimals" placeholder="0" autocomplete="off">
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label mb-0">Unit</label>
+                                    <input type="text" class="form-control form-control-sm" data-key="scale_suffix" data-type="text" placeholder="e.g. °" autocomplete="off">
+                                </div>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="scaleWrap" data-key="scale_wrap" data-type="check">
+                                <label class="form-check-label" for="scaleWrap">Wrap at the shown max (headings: 360 is shown as 0)</label>
+                            </div>
+                            <div class="form-text">Shown = shown min + (value - input min) / (input max - input min) x (shown max - shown min). Used for the knob's own value and for the value control; it replaces the mapping above.</div>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="form-label mb-0">Text from position</label>
+                                <input type="text" class="form-control form-control-sm" data-key="substr_start" data-type="signed" placeholder="Empty: off. 1 = first" autocomplete="off">
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label mb-0">Length</label>
+                                <input type="text" class="form-control form-control-sm" data-key="substr_length" placeholder="Empty: to the end" autocomplete="off">
+                            </div>
+                            <div class="col-12 form-text">Shows only part of the value text, after mapping or scaling. Position 1 is the first character, -3 the third from the end. Example for 251.275: position 1, length 3 shows 251; position -3 shows 275. Spaces around the result are removed.</div>
                         </div>
                     </div>
-                    <div class="row g-2 mb-1">
-                        <div class="col-6">
-                            <label class="form-label mb-0">Decimals</label>
-                            <input type="text" class="form-control form-control-sm" data-key="scale_decimals" placeholder="0" autocomplete="off">
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label mb-0">Unit</label>
-                            <input type="text" class="form-control form-control-sm" data-key="scale_suffix" data-type="text" placeholder="e.g. °" autocomplete="off">
-                        </div>
-                    </div>
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="scaleWrap" data-key="scale_wrap" data-type="check">
-                        <label class="form-check-label" for="scaleWrap">Wrap at the shown max (headings: 360 is shown as 0)</label>
-                    </div>
-                    <div class="form-text">Shown = shown min + (value - input min) / (input max - input min) x (shown max - shown min). Used for the knob's own value and for the value control; it replaces the mapping above.</div>
-                </div>
-                <div class="row g-2 mb-2">
-                    <div class="col-6">
-                        <label class="form-label mb-0">Text from position</label>
-                        <input type="text" class="form-control form-control-sm" data-key="substr_start" data-type="signed" placeholder="Empty: off. 1 = first" autocomplete="off">
-                    </div>
-                    <div class="col-6">
-                        <label class="form-label mb-0">Length</label>
-                        <input type="text" class="form-control form-control-sm" data-key="substr_length" placeholder="Empty: to the end" autocomplete="off">
-                    </div>
-                    <div class="col-12 form-text">Shows only part of the value text, after mapping or scaling. Position 1 is the first character, -3 the third from the end. Example for 251.275: position 1, length 3 shows 251; position -3 shows 275. Spaces around the result are removed.</div>
-                </div>
+                </details>
             </div>
             <div class="row g-2 mb-2">
                 <div class="col-6">
@@ -476,43 +481,47 @@
         </section>
 
         <section data-for="rotary push toggle selector" class="mb-2">
-            <h6 class="text-info">DCS connection (shared by all knobs and keys)</h6>
-            <div class="row g-2 mb-2">
-                <div class="col-5">
-                    <label class="form-label mb-0">IP address</label>
-                    <input type="text" class="form-control form-control-sm" id="connIp" placeholder="127.0.0.1" autocomplete="off">
+            <details id="connDetails">
+                <summary class="text-info fw-bold">DCS connection <span id="connSummary" class="fw-normal text-secondary small"></span></summary>
+                <div class="mt-2">
+                    <div class="row g-2 mb-2">
+                        <div class="col-5">
+                            <label class="form-label mb-0">IP address</label>
+                            <input type="text" class="form-control form-control-sm" id="connIp" placeholder="127.0.0.1" autocomplete="off">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label mb-0">Listen port</label>
+                            <input type="text" class="form-control form-control-sm" id="connRx" placeholder="1726" autocomplete="off">
+                        </div>
+                        <div class="col-3">
+                            <label class="form-label mb-0">Send port</label>
+                            <input type="text" class="form-control form-control-sm" id="connTx" placeholder="26027" autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-5">
+                            <label class="form-label mb-0">DCS-BIOS group</label>
+                            <input type="text" class="form-control form-control-sm" id="biosGroup" placeholder="239.255.50.10" autocomplete="off">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label mb-0">BIOS listen port</label>
+                            <input type="text" class="form-control form-control-sm" id="biosRx" placeholder="5010" autocomplete="off">
+                        </div>
+                        <div class="col-3">
+                            <label class="form-label mb-0">BIOS send port</label>
+                            <input type="text" class="form-control form-control-sm" id="biosTx" placeholder="7778" autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2 mb-2">
+                        <button id="applyConn" class="btn btn-sm btn-primary">Apply</button>
+                        <button id="resetDcs" class="btn btn-sm btn-secondary">Resend DCS state</button>
+                        <button id="showValues" class="btn btn-sm btn-secondary">Show values</button>
+                    </div>
+                    <div id="status" class="small text-secondary mb-1">Checking connection...</div>
+                    <div id="biosStatus" class="small text-secondary mb-2">DCS-BIOS: not used yet.</div>
+                    <textarea id="values" class="form-control form-control-sm" rows="6" readonly hidden></textarea>
                 </div>
-                <div class="col-4">
-                    <label class="form-label mb-0">Listen port</label>
-                    <input type="text" class="form-control form-control-sm" id="connRx" placeholder="1726" autocomplete="off">
-                </div>
-                <div class="col-3">
-                    <label class="form-label mb-0">Send port</label>
-                    <input type="text" class="form-control form-control-sm" id="connTx" placeholder="26027" autocomplete="off">
-                </div>
-            </div>
-            <div class="row g-2 mb-2">
-                <div class="col-5">
-                    <label class="form-label mb-0">DCS-BIOS group</label>
-                    <input type="text" class="form-control form-control-sm" id="biosGroup" placeholder="239.255.50.10" autocomplete="off">
-                </div>
-                <div class="col-4">
-                    <label class="form-label mb-0">BIOS listen port</label>
-                    <input type="text" class="form-control form-control-sm" id="biosRx" placeholder="5010" autocomplete="off">
-                </div>
-                <div class="col-3">
-                    <label class="form-label mb-0">BIOS send port</label>
-                    <input type="text" class="form-control form-control-sm" id="biosTx" placeholder="7778" autocomplete="off">
-                </div>
-            </div>
-            <div class="d-flex gap-2 mb-2">
-                <button id="applyConn" class="btn btn-sm btn-primary">Apply</button>
-                <button id="resetDcs" class="btn btn-sm btn-secondary">Resend DCS state</button>
-                <button id="showValues" class="btn btn-sm btn-secondary">Show values</button>
-            </div>
-            <div id="status" class="small text-secondary mb-1">Checking connection...</div>
-            <div id="biosStatus" class="small text-secondary mb-2">DCS-BIOS: not used yet.</div>
-            <textarea id="values" class="form-control form-control-sm" rows="6" readonly hidden></textarea>
+            </details>
         </section>
     </div>
 

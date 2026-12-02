@@ -18,7 +18,10 @@ const $local = false, $back = false, $dom = {
     mappingRow: $('#mappingRow'),
     commandTitle: $('#commandTitle'),
     pushTitle: $('#pushTitle'),
-    passthrough: $('#passthrough')
+    passthrough: $('#passthrough'),
+    connDetails: $('#connDetails'),
+    connSummary: $('#connSummary'),
+    formatDetails: $('#formatDetails')
 };
 
 // Mirrors the defaults in plugin/index.js
@@ -141,6 +144,10 @@ function fillSettings(settings) {
     currentSource = kind() === 'selector' ? 'bios' : (settings.source || inferSource(settings));
     applyKind();
     updateMappingVisibility();
+    // the formatting options are tucked away; open them when one is in use so nothing active is hidden
+    const formatting = !!settings.scale_enabled || settings.string_monitor_passthrough_check === false
+        || String(settings.substr_start ?? '').trim() !== '' || String(settings.substr_length ?? '').trim() !== '';
+    if (formatting) $dom.formatDetails.open = true;
     if (kind() === 'selector') renderSelectorItems(settings.selector_items);
 }
 
@@ -167,6 +174,26 @@ function describeBios(status, active) {
     }
     const age = status.lastPacketAgeMs === null ? '' : `, last packet ${(status.lastPacketAgeMs / 1000).toFixed(1)} s ago`;
     return `DCS-BIOS: receiving ${status.aircraft || 'aircraft unknown'}, ${status.packets} packets (largest ${status.largestPacket} B), ${status.words} values${age}.`;
+}
+
+// One line for the collapsed connection panel; a bind error opens the panel (once) so the problem is not hidden.
+function summarizeConnection(payload) {
+    const es = payload.status || {};
+    const bios = payload.bios || {};
+    const part = (name, state, packets) => {
+        if (state === 'bind-error') return [`${name}: port busy`, 2];
+        if (state !== 'listening') return [`${name}: off`, 0];
+        return packets ? [`${name}: receiving`, 3] : [`${name}: no data`, 1];
+    };
+    const parts = [part('ExportScript', es.state, es.packets)];
+    if (payload.biosActive) parts.push(part('DCS-BIOS', bios.state, bios.packets));
+    const worst = parts.some(([, level]) => level === 2) ? 'danger' : (parts.some(([, level]) => level < 2) ? 'warning' : 'success');
+    $dom.connSummary.textContent = `- ${parts.map(([text]) => text).join(' / ')}`;
+    $dom.connSummary.className = `fw-normal small text-${worst}`;
+    if (worst === 'danger' && !summarizeConnection.opened) {
+        summarizeConnection.opened = true;
+        $dom.connDetails.open = true;
+    }
 }
 
 function showConnection(connection) {
@@ -208,6 +235,7 @@ const $propEvent = {
             $dom.biosStatus.textContent = describeBios(payload.bios || {}, payload.biosActive);
             showConnection(payload.status);
             if (payload.biosActive) showBiosConnection(payload.bios);
+            summarizeConnection(payload);
         } else if (name === 'values') {
             $dom.values.hidden = false;
             $dom.values.value = `${payload.module || 'module unknown'}\n${payload.text || '(no values received yet)'}`;
