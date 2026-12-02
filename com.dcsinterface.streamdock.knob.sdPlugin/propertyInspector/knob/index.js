@@ -38,7 +38,7 @@ const BIOS_COMMON = { bios_module: '', bios_control: '', bios_value_control: '',
 const BIOS_PUSH = { bios_press_arg: '1', bios_release_arg: '0' };
 const DEFAULTS = {
     rotary: {
-        source: 'exportscript',
+        source: 'bios',
         ...DISPLAY_DEFAULTS, ...PUSH_VALUES,
         device_id: '', button_id: '', dcs_id_increment_monitor: '',
         increment_value: '0.1', increment_min: '0', increment_max: '1',
@@ -46,9 +46,9 @@ const DEFAULTS = {
         push_enabled: false, push_device_id: '', push_button_id: '',
         ...BIOS_COMMON, ...BIOS_PUSH, bios_step: '', bios_push_control: ''
     },
-    push: { source: 'exportscript', ...DISPLAY_DEFAULTS, ...PUSH_VALUES, device_id: '', button_id: '', ...BIOS_COMMON, ...BIOS_PUSH },
+    push: { source: 'bios', ...DISPLAY_DEFAULTS, ...PUSH_VALUES, device_id: '', button_id: '', ...BIOS_COMMON, ...BIOS_PUSH },
     toggle: {
-        source: 'exportscript',
+        source: 'bios',
         ...DISPLAY_DEFAULTS, device_id: '', button_id: '',
         send_when_first_state_value: '1', send_when_second_state_value: '-1',
         ...BIOS_COMMON, bios_first_arg: '1', bios_second_arg: '0'
@@ -71,7 +71,10 @@ const kind = () => BEHAVIOR[actionName()] || actionName();
 const defaultsFor = () => ({ ...(DEFAULTS[kind()] || {}), ...(isKey() ? KEY_DEFAULTS : {}) });
 const fields = () => $('[data-key]', true);
 let pollTimer = null;
-let currentSource = 'exportscript';
+let currentSource = 'bios';
+// Settings saved before DCS-BIOS existed have no source: keep ExportScript when they carry ExportScript IDs.
+const ES_KEYS = ['device_id', 'button_id', 'push_device_id', 'push_button_id', 'dcs_id_increment_monitor', 'dcs_id_string_monitor', 'dcs_id_compare_monitor'];
+const inferSource = (settings) => (ES_KEYS.some((key) => String(settings[key] ?? '').trim() !== '') ? 'exportscript' : 'bios');
 
 const isEmptyOrNumber = (text) => text === '' || /^[+-]?(\d+\.?\d*|\.\d+)$/.test(text);
 const isEmptyOrInteger = (text) => text === '' || /^\d+$/.test(text);
@@ -109,14 +112,14 @@ function fillSettings(settings) {
         if (!(key in defaults)) continue;
         let value = settings[key];
         if (value === undefined) {
-            value = defaults[key];
+            value = key === 'source' ? inferSource(settings) : defaults[key];
             $settings[key] = value;
         }
         if (el.type === 'checkbox') el.checked = !!value;
         else el.value = value;
         validate(el);
     }
-    currentSource = settings.source || defaults.source;
+    currentSource = settings.source || inferSource(settings);
     applyKind();
     updateMappingVisibility();
 }

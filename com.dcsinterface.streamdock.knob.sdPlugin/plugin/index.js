@@ -31,12 +31,12 @@ const DISPLAY_DEFAULTS = {
     lamp_color: 'green'
 };
 const PUSH_VALUES = { press_value: '1', release_value: '0', disable_release_check: false };
-// source: 'exportscript' (Device/Button/DCS IDs) or 'bios' (DCS-BIOS control names)
+// source: 'bios' (DCS-BIOS control names, the default) or 'exportscript' (Device/Button/DCS IDs). It has no stored
+// default: settings saved before DCS-BIOS existed have no `source`, and those with ExportScript IDs stay ExportScript.
 const BIOS_COMMON = { bios_module: '', bios_control: '', bios_value_control: '', bios_state_control: '' };
 const BIOS_PUSH = { bios_press_arg: '1', bios_release_arg: '0' };
 const DEFAULTS = {
     rotary: {
-        source: 'exportscript',
         ...DISPLAY_DEFAULTS, ...PUSH_VALUES,
         device_id: '', button_id: '', dcs_id_increment_monitor: '',
         increment_value: '0.1', increment_min: '0', increment_max: '1',
@@ -44,9 +44,8 @@ const DEFAULTS = {
         push_enabled: false, push_device_id: '', push_button_id: '',
         ...BIOS_COMMON, ...BIOS_PUSH, bios_step: '', bios_push_control: ''
     },
-    push: { source: 'exportscript', ...DISPLAY_DEFAULTS, ...PUSH_VALUES, device_id: '', button_id: '', ...BIOS_COMMON, ...BIOS_PUSH },
+    push: { ...DISPLAY_DEFAULTS, ...PUSH_VALUES, device_id: '', button_id: '', ...BIOS_COMMON, ...BIOS_PUSH },
     toggle: {
-        source: 'exportscript',
         ...DISPLAY_DEFAULTS, device_id: '', button_id: '',
         send_when_first_state_value: '1', send_when_second_state_value: '-1',
         ...BIOS_COMMON, bios_first_arg: '1', bios_second_arg: '0'
@@ -113,7 +112,13 @@ function displayText(s, fallbackValue) {
 }
 
 const biosActions = createBiosActions({ plugin, bios, runtime, scheduleRender, getDocDir, translateValue });
-const usesBios = (s) => s.source === 'bios';
+const ES_SETTING_KEYS = ['device_id', 'button_id', 'push_device_id', 'push_button_id', 'dcs_id_increment_monitor',
+    'dcs_id_string_monitor', 'dcs_id_compare_monitor'];
+function resolveSource(s) {
+    if (s.source === 'bios' || s.source === 'exportscript') return s.source;
+    return ES_SETTING_KEYS.some((key) => String(s[key] ?? '').trim() !== '') ? 'exportscript' : 'bios';
+}
+const usesBios = (s) => resolveSource(s) === 'bios';
 
 function buildView(context, s) {
     if (usesBios(s)) return biosActions.buildView(context, s);

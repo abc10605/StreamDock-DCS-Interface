@@ -413,7 +413,7 @@ async function integrationTests(dcsRoot, biosDocDir) {
         });
 
         await test('rotation without a configured command raises showAlert instead of sending', async () => {
-            appear('rotary', 'R2', { increment_value: '0.1', increment_min: '0', increment_max: '1' });
+            appear('rotary', 'R2', { source: 'exportscript', increment_value: '0.1', increment_min: '0', increment_max: '1' });
             await waitFor(() => images('R2').length, 'R2 image');
             assert.match(lastSvg('R2'), />SETUP</);
             const from = cmdIndex();
@@ -766,6 +766,24 @@ async function integrationTests(dcsRoot, biosDocDir) {
             emit('keyUp', 'keyswitch', 'KB2', { controller: 'Keypad' });
             await waitFor(() => biosCommands.length > from, 'BIOS switch');
             assert.deepEqual(biosCommands.slice(from), ['BTN_SET 0\n']);
+        });
+
+        await test('default source is DCS-BIOS; settings without a source but with ExportScript IDs stay ExportScript', async () => {
+            appear('push', 'S1', { bios_module: 'F-TEST', bios_control: 'BTN_SET' });
+            appear('push', 'S2', { device_id: '12', button_id: '3280' });
+            await waitFor(() => images('S1').length && images('S2').length, 'S1 / S2 images');
+            const commandsBefore = cmdIndex();
+            let from = biosCommands.length;
+            emit('dialDown', 'push', 'S1', { controller: 'Knob' });
+            await waitFor(() => biosCommands.length > from, 'BIOS command from an action without a source');
+            assert.deepEqual(biosCommands.slice(from), ['BTN_SET 1\n']);
+            await sleep(150);
+            assert.equal(commands.length, commandsBefore, 'nothing sent to ExportScript');
+            from = biosCommands.length;
+            emit('dialDown', 'push', 'S2', { controller: 'Knob' });
+            assert.deepEqual(await nextCommands(commandsBefore, 1), ['C12,3280,1']);
+            await sleep(150);
+            assert.equal(biosCommands.length, from, 'nothing sent to DCS-BIOS');
         });
 
         await test('setConnection to a busy port reports bind-error but commands still go out', async () => {

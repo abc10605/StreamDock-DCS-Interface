@@ -102,8 +102,9 @@ F-14B/BU. Modules without clickable cockpit data (FC3 aircraft and similar) show
 
 ## DCS-BIOS source
 
-Each action has a **Data source**: *DCS-ExportScript* (Device / Button / DCS IDs, as above) or *DCS-BIOS* (control
-names such as `PLT_LIGHT_INTENT_INSTRUMENT`).
+Each action has a **Data source**: *DCS-BIOS* (control names such as `PLT_LIGHT_INTENT_INSTRUMENT`, the default for new
+actions) or *DCS-ExportScript* (Device / Button / DCS IDs, as above). An action saved before DCS-BIOS support existed
+has no stored source: if it carries ExportScript IDs it stays on ExportScript, otherwise it uses DCS-BIOS.
 
 - **Receive**: the multicast export stream `239.255.50.10:5010` (several programs can listen at once, so there is no
   port conflict with the original plugin). Whole datagrams are processed (DCS-BIOS 0.11 may send up to 1460 bytes; the
