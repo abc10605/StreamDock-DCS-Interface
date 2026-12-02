@@ -1,0 +1,20 @@
+# Track only the plugin, the tools and the docs of this repository.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/LICENSE
+!/docs/
+!/tools/
+!/com.dcsinterface.streamdock.knob.sdPlugin/
+
+# build output and local state, anywhere
+node_modules/
+build/
+build-keepalive/
+release/
+log/
+logs/
+*.log
+.dev-restarts
+.keepalive-*
