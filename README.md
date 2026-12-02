@@ -4,8 +4,9 @@ DCS World cockpit controls on the **knobs and keys** of a Mirabox N4 Pro (Stream
 DCS-BIOS. It continues [enertial/streamdeck-dcs-interface](https://github.com/enertial/streamdeck-dcs-interface),
 whose actions are keys only and cannot be placed on a knob.
 
-- **8 actions**: rotary (increment), push (momentary), two-state switch and **mode selector** for knobs; momentary,
-  two-state switch, increment and mode selector for keys. Label, value text, range bar and a lamp (small indicator or
+- **10 actions**: rotary (increment), push (momentary), two-state switch, **mode selector** and **label** for knobs;
+  momentary, two-state switch, increment, mode selector and label for keys. Push / key buttons can alternate between two
+  commands on every second press (on / off). Label, value text, range bar and a lamp (small indicator or
   whole screen) are drawn on the knob screen / key. The mode selector lists every position of a switch (or every
   button of a mode group) and highlights the active one.
 - **Two data sources per action**: DCS-BIOS (control names; the default; selectors step with `INC` / `DEC`, positions

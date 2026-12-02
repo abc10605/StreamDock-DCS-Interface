@@ -34,5 +34,13 @@
     "Name": "DCS Key (Mode Selector)",
     "Tooltip": "Lists all positions of a DCS switch or all buttons of a mode group and highlights the active one; each press selects the next"
   },
+  "com.dcsinterface.streamdock.knob.label": {
+    "Name": "DCS Label",
+    "Tooltip": "Shows a text label only: no DCS data, no commands"
+  },
+  "com.dcsinterface.streamdock.knob.keylabel": {
+    "Name": "DCS Key (Label)",
+    "Tooltip": "Shows a text label only: no DCS data, no commands"
+  },
   "Localization": {}
 }

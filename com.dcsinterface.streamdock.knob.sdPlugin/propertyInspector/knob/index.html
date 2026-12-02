@@ -180,6 +180,25 @@
                 <input class="form-check-input" type="checkbox" id="biosNoRelease" data-key="disable_release_check" data-type="check">
                 <label class="form-check-label" for="biosNoRelease">Do not send anything on release</label>
             </div>
+            <div data-for="push" class="mt-2">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="biosSecond" data-key="second_press_enabled" data-type="check">
+                    <label class="form-check-label" for="biosSecond">Second press sends something else (on / off)</label>
+                </div>
+                <div data-needs="second_press_enabled">
+                    <div class="row g-2 mt-1 mb-1">
+                        <div class="col">
+                            <label class="form-label mb-0">Argument, second press</label>
+                            <input type="text" class="form-control form-control-sm" data-key="bios_second_press_arg" data-type="text" placeholder="0 or TOGGLE" autocomplete="off">
+                        </div>
+                        <div class="col">
+                            <label class="form-label mb-0">Argument, second release</label>
+                            <input type="text" class="form-control form-control-sm" data-key="bios_second_release_arg" data-type="text" placeholder="Empty: nothing" autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="form-text">Presses alternate: 1st sends the press command above, 2nd sends this one, 3rd the first again... If a State / lamp control is set below, the real state decides which one is next; otherwise the button counts its own presses and lights its lamp while "on".</div>
+                </div>
+            </div>
         </section>
 
         <section data-for="rotary push toggle" data-src="exportscript" class="mb-3">
@@ -271,6 +290,59 @@
                 <input class="form-check-input" type="checkbox" id="noRelease" data-key="disable_release_check" data-type="check">
                 <label class="form-check-label" for="noRelease">Do not send a value on release</label>
             </div>
+            <div data-for="push" class="mt-2">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="second" data-key="second_press_enabled" data-type="check">
+                    <label class="form-check-label" for="second">Second press sends something else (on / off)</label>
+                </div>
+                <div data-needs="second_press_enabled">
+                    <div class="row g-2 mt-1 mb-1">
+                        <div class="col">
+                            <label class="form-label mb-0">Value, second press</label>
+                            <input type="text" class="form-control form-control-sm" data-key="second_press_value" data-type="number" placeholder="0" autocomplete="off">
+                        </div>
+                        <div class="col">
+                            <label class="form-label mb-0">Value, second release</label>
+                            <input type="text" class="form-control form-control-sm" data-key="second_release_value" data-type="number" placeholder="Empty: nothing" autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="form-text">Presses alternate: 1st sends the press value above, 2nd sends this one, 3rd the first again... If a State / lamp DCS ID is set below, the real state decides which one is next; otherwise the button counts its own presses and lights its lamp while "on".</div>
+                </div>
+            </div>
+        </section>
+
+        <section data-for="label" class="mb-3">
+            <h6 class="text-info">Label</h6>
+            <div class="form-text mb-2">Shows text only: it sends nothing, reads nothing and needs no DCS connection. Up to 4 lines.</div>
+            <textarea class="form-control form-control-sm mb-2" rows="3" data-key="label" placeholder="Text (a new line starts a new row)"></textarea>
+            <div class="row g-2 mb-2">
+                <div class="col-6">
+                    <label class="form-label mb-0">Font size</label>
+                    <input type="text" class="form-control form-control-sm" data-key="label_font_size" data-type="number" placeholder="Empty: fit automatically" autocomplete="off">
+                </div>
+                <div class="col-6">
+                    <label class="form-label mb-0">Alignment</label>
+                    <select class="form-select form-select-sm" data-key="label_align">
+                        <option value="center">Center</option>
+                        <option value="left">Left</option>
+                        <option value="right">Right</option>
+                    </select>
+                </div>
+            </div>
+            <div class="row g-2 mb-2">
+                <div class="col-6">
+                    <label class="form-label mb-0">Text color</label>
+                    <input type="color" class="form-control form-control-sm form-control-color w-100" data-key="label_color" data-type="text">
+                </div>
+                <div class="col-6">
+                    <label class="form-label mb-0">Background color</label>
+                    <input type="color" class="form-control form-control-sm form-control-color w-100" data-key="label_bg" data-type="text">
+                </div>
+            </div>
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="labelBold" data-key="label_bold" data-type="check">
+                <label class="form-check-label" for="labelBold">Bold</label>
+            </div>
         </section>
 
         <section data-for="rotary push toggle" class="mb-3">
@@ -278,6 +350,10 @@
             <div class="mb-2">
                 <label class="form-label mb-0">Label</label>
                 <input type="text" class="form-control form-control-sm" data-key="label" placeholder="e.g. HDG" autocomplete="off">
+            </div>
+            <div class="mb-2" data-for="push" data-needs="second_press_enabled">
+                <label class="form-label mb-0">Label while "on" (after the first press)</label>
+                <input type="text" class="form-control form-control-sm" data-key="second_label" placeholder="Empty: same label" autocomplete="off">
             </div>
             <div class="mb-2" data-src="exportscript">
                 <label class="form-label mb-0">Value DCS ID (text shown on screen)</label>
@@ -336,7 +412,7 @@
             </div>
         </section>
 
-        <section class="mb-2">
+        <section data-for="rotary push toggle selector" class="mb-2">
             <h6 class="text-info">DCS connection (shared by all knobs and keys)</h6>
             <div class="row g-2 mb-2">
                 <div class="col-5">

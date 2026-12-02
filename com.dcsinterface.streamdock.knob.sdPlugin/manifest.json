@@ -126,6 +126,34 @@
       "States": [
         { "Image": "static/keyselector.svg", "ShowTitle": false, "TitleAlignment": "center", "FontSize": "12" }
       ]
+    },
+    {
+      "UUID": "com.dcsinterface.streamdock.knob.label",
+      "Name": "DCS Label",
+      "Tooltip": "Shows a text label only: no DCS data, no commands",
+      "Icon": "static/label.svg",
+      "PropertyInspectorPath": "propertyInspector/knob/index.html",
+      "Controllers": ["Knob"],
+      "DisableAutomaticStates": true,
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        { "Image": "static/label.svg", "ShowTitle": false, "TitleAlignment": "center", "FontSize": "12" }
+      ]
+    },
+    {
+      "UUID": "com.dcsinterface.streamdock.knob.keylabel",
+      "Name": "DCS Key (Label)",
+      "Tooltip": "Shows a text label only: no DCS data, no commands",
+      "Icon": "static/keylabel.svg",
+      "PropertyInspectorPath": "propertyInspector/knob/index.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        { "Image": "static/keylabel.svg", "ShowTitle": false, "TitleAlignment": "center", "FontSize": "12" }
+      ]
     }
   ]
 }

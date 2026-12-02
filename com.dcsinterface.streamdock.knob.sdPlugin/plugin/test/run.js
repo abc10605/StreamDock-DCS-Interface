@@ -32,7 +32,7 @@ const dec = (text) => L.parseDecimal(text);
 const fmt = (text) => L.formatDecimal(dec(text));
 
 async function selectorRenderTests() {
-    const { selectorLayout, selectorHitTest, renderSelector } = require('../render');
+    const { selectorLayout, selectorHitTest, renderSelector, renderLabel } = require('../render');
     const knob = { width: 176, height: 112 };
     const key = { width: 112, height: 112 };
     await test('selector layout: columns grow with the number of options; every cell stays inside the screen', () => {
@@ -57,6 +57,20 @@ async function selectorRenderTests() {
         assert.equal(selectorHitTest(5, knob, true, 10, 500), -1);
         assert.equal(selectorHitTest(5, knob, true, NaN, 10), -1);
         assert.equal(selectorHitTest(5, knob, true, 5, 3), -1, 'the title row selects nothing');
+    });
+    await test('label rendering: lines, #rrggbb colours as rgb(), escaping, automatic size, placeholder', () => {
+        const svg = (view, size = key) => decodeURIComponent(renderLabel(view, size).split(',').slice(1).join(','));
+        const sizeOf = (text) => Number(/font-size="([\d.]+)"/.exec(text)[1]);
+        const out = svg({ text: 'A & B\nsecond', color: '#f80', background: '#102030', align: 'right' });
+        for (const text of ['>A &amp; B<', '>second<', 'rgb(255,136,0)', 'rgb(16,32,48)', 'text-anchor="end"']) assert.ok(out.includes(text), text);
+        assert.ok(!out.includes('#') && !/<(style|filter|mask|clipPath)/.test(out));
+        assert.ok(sizeOf(svg({ text: 'MM' })) > sizeOf(svg({ text: 'MMMMMMMMMMMM' })), 'long text shrinks');
+        assert.ok(sizeOf(svg({ text: 'ABCD' })) > sizeOf(svg({ text: '中文標籤' })), 'wide CJK glyphs shrink more');
+        assert.equal(sizeOf(svg({ text: 'AB', fontSize: 30 })), 30);
+        assert.match(svg({ text: 'x', color: 'red', background: 'blue' }), /fill="rgb\(255,255,255\)"[^>]*>x</, 'invalid colours fall back');
+        assert.match(svg({ text: '' }), />LABEL</);
+        assert.equal((svg({ text: '1\n2\n3\n4\n5\n6' }).match(/<text/g) || []).length, 4, 'at most 4 lines');
+        assert.match(svg({ text: 'x', bold: false }), /<text(?![^>]*font-weight)/);
     });
     await test('selector rendering: all labels, one highlighted, escaping, SETUP when empty', () => {
         const svg = (view, size) => decodeURIComponent(renderSelector(view, size).split(',').slice(1).join(','));
@@ -891,6 +905,70 @@ async function integrationTests(dcsRoot, biosDocDir) {
             const alertsBefore = alerts('SK3');
             emit('keyDown', 'keyselector', 'SK3', { controller: 'Keypad' });
             await waitFor(() => alerts('SK3') === alertsBefore + 1, 'alert for a selector without options');
+        });
+
+        await test('label (knob and key): draws its text, ignores every control, sends nothing', async () => {
+            appearKey('keylabel', 'LB1', { label: 'LINE1\nLINE2 <x>', label_color: '#ff8000', label_bg: '#102030', label_align: 'left' });
+            appear('label', 'LB2', { label: 'HSD' });
+            await waitFor(() => images('LB1').length && images('LB2').length, 'label images');
+            for (const text of ['>LINE1<', '>LINE2 &lt;x&gt;<', 'rgb(255,128,0)', 'rgb(16,32,48)', 'text-anchor="start"']) assert.ok(lastSvg('LB1').includes(text), text);
+            assert.match(lastSvg('LB1'), /<svg[^>]*width="112"[^>]*height="112"/);
+            assert.match(lastSvg('LB2'), /<svg[^>]*width="176"[^>]*height="112"/);
+            const from = cmdIndex();
+            const biosFrom = biosCommands.length;
+            const alertsBefore = alerts('LB1') + alerts('LB2');
+            for (const [name, context, controller] of [['keylabel', 'LB1', 'Keypad'], ['label', 'LB2', 'Knob']]) {
+                for (const event of ['keyDown', 'keyUp', 'dialDown', 'dialUp', 'touchTap']) emit(event, name, context, { controller });
+                emit('dialRotate', name, context, { controller, ticks: 1 });
+            }
+            await sleep(250);
+            assert.equal(commands.length, from);
+            assert.equal(biosCommands.length, biosFrom);
+            assert.equal(alerts('LB1') + alerts('LB2'), alertsBefore);
+            emit('didReceiveSettings', 'label', 'LB2', { settings: { label: 'NEW TEXT' }, controller: 'Knob', width: 176, height: 112 });
+            await waitFor(() => lastSvg('LB2').includes('>NEW TEXT<'), 'redrawn label');
+        });
+
+        await test('second press (ExportScript key): alternates press / second values, lamp and label follow the presses', async () => {
+            appearKey('keypush', 'KL1', { device_id: '12', button_id: '3281', label: 'ARM', second_label: 'SAFE', second_press_enabled: true,
+                second_press_value: '-1', second_release_value: '' });
+            await waitFor(() => images('KL1').length, 'KL1 image');
+            assert.ok(lastSvg('KL1').includes('>ARM<') && !lastSvg('KL1').includes(LIT_GREEN_BG));
+            const tap = () => { emit('keyDown', 'keypush', 'KL1', { controller: 'Keypad' }); emit('keyUp', 'keypush', 'KL1', { controller: 'Keypad' }); };
+            let from = cmdIndex();
+            tap();
+            assert.deepEqual(await nextCommands(from, 2), ['C12,3281,1', 'C12,3281,0']);
+            await waitFor(() => lastSvg('KL1').includes(LIT_GREEN_BG) && lastSvg('KL1').includes('>SAFE<'), 'lit after the first press');
+            from = cmdIndex();
+            tap();
+            assert.deepEqual(await nextCommands(from, 1), ['C12,3281,-1']);
+            await sleep(250);
+            assert.equal(commands.length, from + 1, 'an empty second release sends nothing');
+            await waitFor(() => !lastSvg('KL1').includes(LIT_GREEN_BG) && lastSvg('KL1').includes('>ARM<'), 'off after the second press');
+            from = cmdIndex();
+            tap();
+            assert.deepEqual(await nextCommands(from, 2), ['C12,3281,1', 'C12,3281,0'], 'the third press is a first press again');
+        });
+
+        await test('second press (DCS-BIOS key): the real state decides which command is next', async () => {
+            appearKey('keypush', 'KL2', { source: 'bios', bios_module: 'F-TEST', bios_control: 'BTN_SET', bios_state_control: 'LED_STATE', label: 'LED',
+                second_press_enabled: true, bios_second_press_arg: '0', bios_second_release_arg: '' });
+            await waitFor(() => images('KL2').length, 'KL2 image');
+            await sendBios(biosFrame({ state: 2 }));
+            await waitFor(() => lastSvg('KL2').includes(LIT_GREEN_BG), 'lamp lit by the DCS-BIOS state');
+            const tap = () => { emit('keyDown', 'keypush', 'KL2', { controller: 'Keypad' }); emit('keyUp', 'keypush', 'KL2', { controller: 'Keypad' }); };
+            let from = biosCommands.length;
+            tap();
+            await waitFor(() => biosCommands.length > from, 'second-press command');
+            await sleep(250);
+            assert.deepEqual(biosCommands.slice(from), ['BTN_SET 0\n']);
+            await sleep(700);
+            await sendBios(biosFrame({ state: 0 }));
+            await waitFor(() => !lastSvg('KL2').includes(LIT_GREEN_BG), 'lamp off');
+            from = biosCommands.length;
+            tap();
+            await waitFor(() => biosCommands.length >= from + 2, 'first-press command and its release');
+            assert.deepEqual(biosCommands.slice(from, from + 2), ['BTN_SET 1\n', 'BTN_SET 0\n']);
         });
 
         await test('default source is DCS-BIOS; settings without a source but with ExportScript IDs stay ExportScript', async () => {

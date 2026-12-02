@@ -152,15 +152,18 @@ function createBiosActions({ plugin, bios, runtime, scheduleRender, getDocDir, t
         return bios.sendLines([`${id} ${String(argument).trim()}`]);
     }
 
-    function press(context, s) {
+    // second: the press / release of the second-press (off) command instead of the normal one
+    function press(context, s, second = false) {
         const target = pressTarget(runtime.get(context).behavior, s);
-        if (target.enabled) sendArgument(context, target.id, s.bios_press_arg);
+        if (!target.enabled) return undefined;
+        return sendArgument(context, target.id, second ? s.bios_second_press_arg : s.bios_press_arg);
     }
 
-    function release(context, s) {
+    function release(context, s, second = false) {
         const target = pressTarget(runtime.get(context).behavior, s);
-        if (target.enabled && !s.disable_release_check && String(s.bios_release_arg ?? '').trim() !== '') {
-            sendArgument(context, target.id, s.bios_release_arg);
+        const argument = second ? s.bios_second_release_arg : s.bios_release_arg;
+        if (target.enabled && !(s.disable_release_check && !second) && String(argument ?? '').trim() !== '') {
+            sendArgument(context, target.id, argument);
         }
     }
 
@@ -168,7 +171,7 @@ function createBiosActions({ plugin, bios, runtime, scheduleRender, getDocDir, t
         sendArgument(context, s.bios_control, lampState(s) ? s.bios_second_arg : s.bios_first_arg);
     }
 
-    return { buildView, rotate, press, release, toggle };
+    return { buildView, rotate, press, release, toggle, lampState };
 }
 
 module.exports = { createBiosActions, identifierOk, argumentOk };

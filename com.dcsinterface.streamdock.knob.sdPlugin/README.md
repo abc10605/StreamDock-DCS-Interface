@@ -25,6 +25,18 @@ plugin is no longer needed for keys either:
 | **DCS Key (Two-state Switch)** | On key up sends the value for the current monitored state | Label, lamp |
 | **DCS Key (Increment)** | Each press steps the value up (or down, with *Decrease instead of increase*) inside min/max | Label, value, range bar, lamp |
 
+**Second press (on / off)** on *DCS Push* and *DCS Key (Momentary)*: tick *Second press sends something else* and
+the presses alternate: the 1st sends the press value / argument, the 2nd sends the second one (with its own release,
+empty = nothing), the 3rd the first again. Which one is next comes from the State / lamp source when one is set (so
+the button stays right when the switch is also moved in the cockpit); without one the button counts its own presses
+and lights its lamp while "on". *Label while "on"* shows a different text after the first press (e.g. ARM / SAFE).
+Settings: `second_press_enabled`, `second_press_value`, `second_release_value`, `bios_second_press_arg`,
+`bios_second_release_arg`, `second_label`.
+
+**Label** (*DCS Label* on a knob, *DCS Key (Label)* on a key): only draws text. No DCS connection, no commands, nothing
+happens when it is pressed or turned. Up to 4 lines, font size (empty = fit automatically), alignment, bold, text and
+background colour. Settings: `label`, `label_font_size`, `label_color`, `label_bg` (`#rrggbb`), `label_align`, `label_bold`.
+
 **Mode selector** (DCS-BIOS only), for multi-position switches and groups of mode buttons (HSD MODE, DISP MODE, ...):
 
 | Action | Control | Screen |

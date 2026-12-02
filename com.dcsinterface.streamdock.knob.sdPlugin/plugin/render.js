@@ -143,4 +143,50 @@ function renderSelector(view, size) {
     return `data:image/svg+xml;charset=utf8,${encodeURIComponent(svg)}`;
 }
 
-module.exports = { renderKnob, renderSelector, selectorLayout, selectorHitTest, escapeXml, DEFAULT_SIZE };
+// ---- label: static text, no DCS data --------------------------------------------------------------------------------
+
+const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+const MAX_LABEL_LINES = 4;
+
+// '#rrggbb' (colour input) -> 'rgb(r,g,b)', because '#' colours are not allowed in the SVG.
+function toRgb(value, fallback) {
+    const match = HEX_COLOR.exec(String(value ?? '').trim());
+    if (!match) return fallback;
+    const hex = match[1].length === 3 ? [...match[1]].map((c) => c + c).join('') : match[1];
+    return `rgb(${parseInt(hex.slice(0, 2), 16)},${parseInt(hex.slice(2, 4), 16)},${parseInt(hex.slice(4, 6), 16)})`;
+}
+
+// Width of a line in em: CJK glyphs are about twice as wide as Latin ones, capitals and bold text are wider too.
+const glyphUnits = (ch) => (ch.codePointAt(0) >= 0x2e80 ? 1 : (/[A-Z]/.test(ch) ? 0.75 : 0.58));
+const lineUnits = (line, bold) => [...line].reduce((sum, ch) => sum + glyphUnits(ch), 0) * (bold ? 1.06 : 1);
+
+// view: { text (lines separated by \n), fontSize (0 = fit automatically), color, background, align, bold }
+function renderLabel(view, size) {
+    const { width, height } = resolveSize(size);
+    const lines = String(view.text ?? '').split(/\r?\n/).slice(0, MAX_LABEL_LINES);
+    while (lines.length > 1 && !lines[lines.length - 1].trim()) lines.pop();
+    const placeholder = !lines.some((line) => line.trim());
+    if (placeholder) lines.splice(0, lines.length, 'LABEL');
+
+    const padX = width * 0.06;
+    const widest = Math.max(1, ...lines.map((line) => lineUnits(line, view.bold !== false)));
+    const requested = Number(view.fontSize);
+    const fitted = Math.max(8, Math.min((height * 0.84) / (lines.length * 1.2), (width - padX * 2) / widest, height * 0.5));
+    const fontSize = requested > 0 ? Math.min(200, Math.max(6, requested)) : fitted;
+    const lineHeight = fontSize * 1.2;
+    const top = (height - lineHeight * lines.length) / 2;
+    const align = ['left', 'right'].includes(view.align) ? view.align : 'center';
+    const anchor = { left: 'start', center: 'middle', right: 'end' }[align];
+    const x = { left: padX, center: width / 2, right: width - padX }[align];
+    const color = placeholder ? 'rgb(95,105,125)' : toRgb(view.color, 'rgb(255,255,255)');
+
+    let body = `<rect width="${width}" height="${height}" fill="${toRgb(view.background, 'rgb(24,28,38)')}"/>`;
+    lines.forEach((line, index) => {
+        const y = top + fontSize * 0.95 + index * lineHeight;
+        body += `<text x="${x}" y="${y}" font-family="Arial" font-size="${fontSize}" ${view.bold === false ? '' : 'font-weight="bold" '}text-anchor="${anchor}" fill="${color}">${escapeXml(line)}</text>`;
+    });
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg>`;
+    return `data:image/svg+xml;charset=utf8,${encodeURIComponent(svg)}`;
+}
+
+module.exports = { renderKnob, renderSelector, renderLabel, selectorLayout, selectorHitTest, escapeXml, DEFAULT_SIZE };

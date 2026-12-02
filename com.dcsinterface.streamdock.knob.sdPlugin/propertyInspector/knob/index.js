@@ -36,6 +36,10 @@ const DISPLAY_DEFAULTS = {
 const PUSH_VALUES = { press_value: '1', release_value: '0', disable_release_check: false };
 const BIOS_COMMON = { bios_module: '', bios_control: '', bios_value_control: '', bios_state_control: '' };
 const BIOS_PUSH = { bios_press_arg: '1', bios_release_arg: '0' };
+const SECOND_PRESS = {
+    second_press_enabled: false, second_press_value: '0', second_release_value: '',
+    bios_second_press_arg: '0', bios_second_release_arg: '', second_label: ''
+};
 const DEFAULTS = {
     rotary: {
         source: 'bios',
@@ -46,7 +50,7 @@ const DEFAULTS = {
         push_enabled: false, push_device_id: '', push_button_id: '',
         ...BIOS_COMMON, ...BIOS_PUSH, bios_step: '', bios_push_control: ''
     },
-    push: { source: 'bios', ...DISPLAY_DEFAULTS, ...PUSH_VALUES, device_id: '', button_id: '', ...BIOS_COMMON, ...BIOS_PUSH },
+    push: { source: 'bios', ...DISPLAY_DEFAULTS, ...PUSH_VALUES, device_id: '', button_id: '', ...BIOS_COMMON, ...BIOS_PUSH, ...SECOND_PRESS },
     toggle: {
         source: 'bios',
         ...DISPLAY_DEFAULTS, device_id: '', button_id: '',
@@ -55,8 +59,9 @@ const DEFAULTS = {
     }
 };
 // Key actions use the same settings as their knob counterpart: keypush = push, keyswitch = toggle, keyincrement = rotary.
-const BEHAVIOR = { keypush: 'push', keyswitch: 'toggle', keyincrement: 'rotary', keyselector: 'selector' };
+const BEHAVIOR = { keypush: 'push', keyswitch: 'toggle', keyincrement: 'rotary', keyselector: 'selector', keylabel: 'label' };
 const KEY_DEFAULTS = { lamp_style: 'fill' };
+DEFAULTS.label = { label: '', label_font_size: '', label_color: '#ffffff', label_bg: '#181c26', label_align: 'center', label_bold: true };
 DEFAULTS.selector = { label: '', bios_module: '', selector_wrap: true, selector_tap: false, invert_direction: false, lamp_color: 'green' };
 const COMMAND_TITLES = {
     rotary: 'Rotation command (each tick sends the new value)',
@@ -93,7 +98,8 @@ function applyKind() {
         const kindOk = !el.dataset.for || el.dataset.for.split(' ').includes(kind());
         const sourceOk = !el.dataset.src || el.dataset.src === currentSource;
         const keyHidden = isKey() && el.dataset.hideForKey === kind();
-        el.hidden = !(kindOk && sourceOk) || keyHidden;
+        const needsOk = !el.dataset.needs || [...document.querySelectorAll(`[data-key="${el.dataset.needs}"]`)].some((box) => box.checked);
+        el.hidden = !(kindOk && sourceOk && needsOk) || keyHidden;
     }
     $dom.commandTitle.textContent = (isKey() && kind() === 'rotary') ? 'Press command (each press sends the new value)' : (COMMAND_TITLES[kind()] || 'DCS Command');
     for (const label of $('[data-invert-label]', true)) {
@@ -203,7 +209,13 @@ for (const el of fields()) {
         const key = el.dataset.key;
         $settings[key] = el.type === 'checkbox' ? el.checked : el.value.trim();
         validate(el);
+        for (const other of document.querySelectorAll(`[data-key="${key}"]`)) { // one setting, one input per data source
+            if (other === el) continue;
+            if (other.type === 'checkbox') other.checked = el.checked;
+            else other.value = el.value;
+        }
         if (key === 'string_monitor_passthrough_check') updateMappingVisibility();
+        if (key === 'second_press_enabled') applyKind();
         if (key === 'source') {
             currentSource = el.value;
             applyKind();

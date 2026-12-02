@@ -34,5 +34,13 @@
     "Name": "DCS 按键（模式选择器）",
     "Tooltip": "列出 DCS 开关的所有档位或一组模式按钮并高亮当前选项；每按一次选下一个"
   },
+  "com.dcsinterface.streamdock.knob.label": {
+    "Name": "DCS 标签",
+    "Tooltip": "只显示文字标签：不读取 DCS 数据，也不送出指令"
+  },
+  "com.dcsinterface.streamdock.knob.keylabel": {
+    "Name": "DCS 按键（标签）",
+    "Tooltip": "只显示文字标签：不读取 DCS 数据，也不送出指令"
+  },
   "Localization": {}
 }

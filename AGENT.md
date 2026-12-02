@@ -20,7 +20,7 @@ whose actions are keys only. Data sources: DCS-BIOS (default) and DCS-ExportScri
 
 ```
 com.dcsinterface.streamdock.knob.sdPlugin/   the plugin itself (what gets installed)
-  manifest.json                              8 actions: rotary, push, toggle, selector (Knob); keypush, keyswitch, keyincrement, keyselector (Keypad)
+  manifest.json                              10 actions: rotary, push, toggle, selector, label (Knob); keypush, keyswitch, keyincrement, keyselector, keylabel (Keypad)
   plugin/                                    Node.js backend + tests
     index.js                                 entry: DEFAULTS, per-action handlers, rendering, links, Property Inspector messages
     logic.js                                 pure value logic (steps, ranges, mapping, comparisons)

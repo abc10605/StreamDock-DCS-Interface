@@ -8,7 +8,7 @@ const { BiosLink, normalizeBios } = require('./bios');
 const { createBiosActions } = require('./bios-actions');
 const biosDocs = require('./bios-docs');
 const { createSelectorActions } = require('./selector-actions');
-const { renderKnob, renderSelector } = require('./render');
+const { renderKnob, renderSelector, renderLabel } = require('./render');
 const lookup = require('./lookup');
 
 const plugin = new Plugins();
@@ -36,6 +36,11 @@ const PUSH_VALUES = { press_value: '1', release_value: '0', disable_release_chec
 // default: settings saved before DCS-BIOS existed have no `source`, and those with ExportScript IDs stay ExportScript.
 const BIOS_COMMON = { bios_module: '', bios_control: '', bios_value_control: '', bios_state_control: '' };
 const BIOS_PUSH = { bios_press_arg: '1', bios_release_arg: '0' };
+// Push / key: every second press sends these instead (on / off). Empty release = nothing on the second release.
+const SECOND_PRESS = {
+    second_press_enabled: false, second_press_value: '0', second_release_value: '',
+    bios_second_press_arg: '0', bios_second_release_arg: '', second_label: ''
+};
 const DEFAULTS = {
     rotary: {
         ...DISPLAY_DEFAULTS, ...PUSH_VALUES,
@@ -45,7 +50,7 @@ const DEFAULTS = {
         push_enabled: false, push_device_id: '', push_button_id: '',
         ...BIOS_COMMON, ...BIOS_PUSH, bios_step: '', bios_push_control: ''
     },
-    push: { ...DISPLAY_DEFAULTS, ...PUSH_VALUES, device_id: '', button_id: '', ...BIOS_COMMON, ...BIOS_PUSH },
+    push: { ...DISPLAY_DEFAULTS, ...PUSH_VALUES, device_id: '', button_id: '', ...BIOS_COMMON, ...BIOS_PUSH, ...SECOND_PRESS },
     toggle: {
         ...DISPLAY_DEFAULTS, device_id: '', button_id: '',
         send_when_first_state_value: '1', send_when_second_state_value: '-1',
@@ -54,7 +59,7 @@ const DEFAULTS = {
 };
 
 // Key (Keypad) actions reuse the knob logic: keypush = push, keyswitch = toggle, keyincrement = rotary.
-const BEHAVIOR = { keypush: 'push', keyswitch: 'toggle', keyincrement: 'rotary', keyselector: 'selector' };
+const BEHAVIOR = { keypush: 'push', keyswitch: 'toggle', keyincrement: 'rotary', keyselector: 'selector', keylabel: 'label' };
 const KEY_SIZE = { width: 112, height: 112 }; // N4 Pro LCD key, used until the host reports the real size
 DEFAULTS.keypush = { ...DEFAULTS.push, lamp_style: 'fill' };
 DEFAULTS.keyswitch = { ...DEFAULTS.toggle, lamp_style: 'fill' };
@@ -65,6 +70,9 @@ DEFAULTS.selector = {
     invert_direction: false, lamp_color: 'green'
 };
 DEFAULTS.keyselector = { ...DEFAULTS.selector };
+// Label: static text, no DCS data and no commands (colours are '#rrggbb' from the colour inputs).
+DEFAULTS.label = { label: '', label_font_size: '', label_color: '#ffffff', label_bg: '#181c26', label_align: 'center', label_bold: true };
+DEFAULTS.keylabel = { ...DEFAULTS.label };
 
 const runtime = new Map(); // context -> { kind, behavior, size, local, optimistic, lastImage, lastRenderAt, timers }
 
@@ -163,9 +171,17 @@ function renderNow(context, force) {
     const s = stateOf(context);
     if (!rt || !s) return;
     const size = rt.size || (BEHAVIOR[rt.kind] ? KEY_SIZE : null);
-    const image = rt.behavior === 'selector'
-        ? renderSelector(selectorActions.buildView(context, s), size)
-        : renderKnob({ ...buildView(context, s), lampStyle: s.lamp_style, lampColor: s.lamp_color }, size);
+    let image;
+    if (rt.behavior === 'label') {
+        image = renderLabel({
+            text: s.label, fontSize: Number(s.label_font_size) || 0, color: s.label_color, background: s.label_bg,
+            align: s.label_align, bold: s.label_bold
+        }, size);
+    } else if (rt.behavior === 'selector') {
+        image = renderSelector(selectorActions.buildView(context, s), size);
+    } else {
+        image = renderKnob({ ...withLatch(context, s, buildView(context, s)), lampStyle: s.lamp_style, lampColor: s.lamp_color }, size);
+    }
     rt.lastRenderAt = Date.now();
     if (!force && image === rt.lastImage) return;
     rt.lastImage = image;
@@ -197,7 +213,7 @@ function refreshAll() {
 function track(context, kind, payload = {}) {
     let rt = runtime.get(context);
     if (!rt) {
-        rt = { kind, behavior: BEHAVIOR[kind] || kind, size: null, local: null, optimistic: null, lastImage: '', lastRenderAt: 0, pendingForce: false };
+        rt = { kind, behavior: BEHAVIOR[kind] || kind, size: null, local: null, optimistic: null, latched: false, latchOptimistic: null, secondPhase: false, lastImage: '', lastRenderAt: 0, pendingForce: false };
         runtime.set(context, rt);
     }
     if (payload.width > 0 && payload.height > 0) rt.size = { width: payload.width, height: payload.height };
@@ -237,18 +253,57 @@ function sendValue(context, device, button, value) {
     return dcs.sendCommand(device, button, String(value).trim());
 }
 
+// ---- second press (push / key): every second press sends the "off" command ---------------------------------------
+
+const latchEnabled = (rt, s) => rt.behavior === 'push' && !!s.second_press_enabled;
+const lampOf = (s) => (usesBios(s) ? biosActions.lampState(s) : lampState(s));
+
+// Is the button "on" (so the next press is the second one)? A state / lamp source wins; without one we count presses.
+function isLatched(context, s) {
+    const rt = runtime.get(context);
+    if (rt.latchOptimistic && Date.now() - rt.latchOptimistic.at < OPTIMISTIC_MS) return rt.latchOptimistic.value;
+    const lamp = lampOf(s);
+    return lamp === null ? rt.latched : !!lamp;
+}
+
+function withLatch(context, s, view) {
+    const rt = runtime.get(context);
+    if (!latchEnabled(rt, s)) return view;
+    const on = isLatched(context, s);
+    return {
+        ...view,
+        lamp: view.lamp === null || view.lamp === undefined ? (on ? 1 : 0) : view.lamp,
+        label: on && s.second_label ? s.second_label : view.label
+    };
+}
+
 function press(context, s) {
-    if (usesBios(s)) return biosActions.press(context, s);
+    const rt = runtime.get(context);
+    const latch = latchEnabled(rt, s);
+    rt.secondPhase = latch && isLatched(context, s);
+    const sent = usesBios(s) ? biosActions.press(context, s, rt.secondPhase) : pressExportScript(context, s, rt.secondPhase);
+    if (latch && sent !== false) {
+        rt.latched = !rt.secondPhase;
+        rt.latchOptimistic = { value: rt.latched, at: Date.now() };
+        scheduleRender(context);
+        clearTimeout(rt.expiryTimer);
+        rt.expiryTimer = setTimeout(() => scheduleRender(context), OPTIMISTIC_MS + 30);
+    }
+}
+
+function pressExportScript(context, s, second) {
     const target = pressTarget(runtime.get(context).behavior, s);
-    if (target.enabled) sendValue(context, target.device, target.button, s.press_value);
-    return undefined;
+    if (!target.enabled) return undefined;
+    return sendValue(context, target.device, target.button, second ? s.second_press_value : s.press_value);
 }
 
 function release(context, s) {
-    if (usesBios(s)) return biosActions.release(context, s);
+    const second = runtime.get(context).secondPhase;
+    if (usesBios(s)) return biosActions.release(context, s, second);
     const target = pressTarget(runtime.get(context).behavior, s);
-    if (target.enabled && !s.disable_release_check && String(s.release_value ?? '') !== '') {
-        sendValue(context, target.device, target.button, s.release_value);
+    const value = second ? s.second_release_value : s.release_value;
+    if (target.enabled && !(s.disable_release_check && !second) && String(value ?? '').trim() !== '') {
+        sendValue(context, target.device, target.button, value);
     }
     return undefined;
 }
@@ -433,16 +488,16 @@ function handlePropertyInspector({ action, context, payload = {} }) {
 
 // ---- actions --------------------------------------------------------------------------------------------------
 
-const lifecycle = (kind) => ({
+const lifecycle = (kind, { links = true } = {}) => ({
     default: DEFAULTS[kind],
     _willAppear({ context, payload }) {
         track(context, kind, payload);
-        ensureLinks(this.data[context], kind);
+        if (links) ensureLinks(this.data[context], kind);
         scheduleRender(context, true);
     },
     _didReceiveSettings({ context, payload }) {
         track(context, kind, payload);
-        ensureLinks(this.data[context], kind);
+        if (links) ensureLinks(this.data[context], kind);
         scheduleRender(context, true);
     },
     _willDisappear({ context }) {
@@ -519,6 +574,10 @@ plugin.keyselector = new Actions({
         selectorActions.step(context, this.data[context], 1);
     }
 });
+
+// Label: only draws its text; it never opens a connection and does nothing when pressed.
+plugin.label = new Actions({ ...lifecycle('label', { links: false }) });
+plugin.keylabel = new Actions({ ...lifecycle('keylabel', { links: false }) });
 
 plugin.keyincrement = new Actions({
     ...lifecycle('keyincrement'),
