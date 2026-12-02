@@ -30,6 +30,7 @@ const DISPLAY_DEFAULTS = {
     scale_enabled: false,
     scale_in_min: '0', scale_in_max: '65535', scale_out_min: '0', scale_out_max: '360',
     scale_decimals: '0', scale_suffix: '°', scale_wrap: false,
+    substr_start: '', substr_length: '',
     dcs_id_compare_monitor: '',
     dcs_id_compare_condition: 'GREATER_THAN',
     dcs_id_comparison_value: '0',
@@ -87,12 +88,13 @@ const inferSource = (settings) => (ES_KEYS.some((key) => String(settings[key] ??
 
 const isEmptyOrNumber = (text) => text === '' || /^[+-]?(\d+\.?\d*|\.\d+)$/.test(text);
 const isEmptyOrInteger = (text) => text === '' || /^\d+$/.test(text);
+const isEmptyOrSigned = (text) => text === '' || /^[+-]?\d+$/.test(text);
 
 function validate(el) {
     const key = el.dataset.key;
     if (el.type === 'checkbox' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || key === 'label' || el.dataset.type === 'text') return;
     const text = el.value.trim();
-    const ok = el.dataset.type === 'number' ? isEmptyOrNumber(text) : isEmptyOrInteger(text);
+    const ok = el.dataset.type === 'number' ? isEmptyOrNumber(text) : (el.dataset.type === 'signed' ? isEmptyOrSigned(text) : isEmptyOrInteger(text));
     el.classList.toggle('is-invalid', !ok);
 }
 

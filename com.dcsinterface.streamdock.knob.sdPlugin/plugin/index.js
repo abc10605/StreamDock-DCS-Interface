@@ -28,6 +28,7 @@ const DISPLAY_DEFAULTS = {
     scale_enabled: false, // show a number scaled, e.g. 0..65535 as 0..360 degrees (see logic.scaleText)
     scale_in_min: '0', scale_in_max: '65535', scale_out_min: '0', scale_out_max: '360',
     scale_decimals: '0', scale_suffix: '°', scale_wrap: false,
+    substr_start: '', substr_length: '', // substring of the shown value, empty = off (see logic.substringText)
     dcs_id_compare_monitor: '',
     dcs_id_compare_condition: 'GREATER_THAN',
     dcs_id_comparison_value: '0',
@@ -188,6 +189,7 @@ function renderNow(context, force) {
         image = renderSelector(selectorActions.buildView(context, s), size);
     } else {
         const view = withLatch(context, s, buildView(context, s));
+        if (!view.warn && typeof view.value === 'string' && view.value !== '--') view.value = L.substringText(s, view.value);
         // label_only (push / switch): the label, big and centred, replaces the value text; set-up warnings still show
         if (s.label_only && !view.warn && (rt.behavior === 'push' || rt.behavior === 'toggle')) {
             view.value = null;

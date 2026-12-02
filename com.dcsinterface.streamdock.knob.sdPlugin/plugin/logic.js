@@ -127,6 +127,22 @@ function scaleText(s, raw) {
     return `${(Object.is(out, -0) ? 0 : out).toFixed(decimals)}${String(s.scale_suffix ?? '').slice(0, 6)}`;
 }
 
+// Substring of the displayed value: substr_start is 1-based (negative counts from the end, -3 = third from the end),
+// substr_length empty = to the end. Both empty = off. Invalid numbers leave the text unchanged. The result is trimmed
+// (DCS-BIOS strings are padded with spaces). Counts characters, not UTF-16 units.
+function substringText(s, text) {
+    const startText = String(s?.substr_start ?? '').trim();
+    const lengthText = String(s?.substr_length ?? '').trim();
+    if (startText === '' && lengthText === '') return text;
+    const start = startText === '' ? 1 : Number(startText);
+    const length = lengthText === '' ? Infinity : Number(lengthText);
+    if (!Number.isInteger(start) || start === 0) return text;
+    if (length !== Infinity && (!Number.isInteger(length) || length < 0)) return text;
+    const chars = [...String(text)];
+    const from = start > 0 ? start - 1 : Math.max(0, chars.length + start);
+    return chars.slice(from, length === Infinity ? undefined : from + length).join('').trim();
+}
+
 function isInteger(text) {
     return /^\s*[+-]?\d+\s*$/.test(String(text ?? ''));
 }
@@ -147,5 +163,5 @@ function parseExportPacket(message) {
 module.exports = {
     parseDecimal, addDecimal, compareDecimal, formatDecimal, toNumber,
     stepWithinRange, applyTicks, fractionInRange,
-    evaluateLamp, parseMapping, mapValue, scaleText, isInteger, parseExportPacket
+    evaluateLamp, parseMapping, mapValue, scaleText, substringText, isInteger, parseExportPacket
 };

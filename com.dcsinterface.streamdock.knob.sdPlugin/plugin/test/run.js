@@ -169,6 +169,26 @@ async function unitTests() {
         assert.equal(L.scaleText(deg, undefined), null);
         assert.equal(L.scaleText(undefined, 1), null);
     });
+    await test('substring: 1-based start, negative from the end, optional length, trimmed, safe on bad input', () => {
+        const sub = (start, length, text = '251.275') => L.substringText({ substr_start: start, substr_length: length }, text);
+        assert.equal(sub('1', '3'), '251');
+        assert.equal(sub('5', ''), '275');
+        assert.equal(sub('5', '2'), '27');
+        assert.equal(sub('', '3'), '251', 'length only: from the start');
+        assert.equal(sub('-3', ''), '275');
+        assert.equal(sub('-3', '2'), '27');
+        assert.equal(sub('-100', '3'), '251', 'a start before the first character is clamped');
+        assert.equal(sub('2', '0'), '');
+        assert.equal(sub('50', '3'), '', 'past the end gives an empty text');
+        assert.equal(sub('2', '99'), '51.275');
+        assert.equal(sub('1', '5', '  AB  CD '), 'AB', 'the result is trimmed');
+        assert.equal(sub('+2', '1'), '5', 'explicit plus sign');
+        assert.equal(sub('1', '2', '中文標籤'), '中文', 'characters, not bytes');
+        assert.equal(sub('2', '1', 'a😀b'), '😀', 'characters, not UTF-16 units');
+        for (const [start, length] of [['', ''], [' ', ' '], [undefined, undefined]]) assert.equal(sub(start, length), '251.275', 'off when both are empty');
+        for (const [start, length] of [['0', '3'], ['x', '3'], ['1.5', '3'], ['1', '-1'], ['1', 'y'], ['1', '1.5']]) assert.equal(sub(start, length), '251.275', `invalid ${start}/${length} leaves the text alone`);
+        assert.equal(L.substringText(undefined, 'ABC'), 'ABC');
+    });
     await test('ExportScript packet parsing', () => {
         assert.deepEqual(L.parseExportPacket('header*761=1:765=2.00:2026=TEXT_STR:2027=4\n'),
             [['761', '1'], ['765', '2.00'], ['2026', 'TEXT_STR'], ['2027', '4']]);
@@ -1063,6 +1083,31 @@ async function integrationTests(dcsRoot, biosDocDir) {
             sendState('H*581=0.25');
             await waitFor(() => lastSvg('SC6').includes('>0°<') && !lastSvg('SC6').includes('0.25'), 'a numeric text value is scaled');
             assert.ok(!lastSvg('SC1').includes('#'));
+        });
+
+        await test('substring of the shown value (DCS-BIOS and ExportScript, after scaling; "--" and warnings stay)', async () => {
+            const bios = { source: 'bios', bios_module: 'F-TEST', bios_control: 'BTN_SET', bios_value_control: 'DISP' };
+            appearKey('keypush', 'SU1', { ...bios, substr_start: '3', label: 'A' });
+            appearKey('keypush', 'SU2', { ...bios, substr_start: '-2', substr_length: '1', label: 'B' });
+            appearKey('keypush', 'SU3', { device_id: '12', button_id: '3297', dcs_id_string_monitor: '590', substr_start: '2', substr_length: '3', label: 'C' });
+            appear('rotary', 'SU4', { source: 'bios', bios_module: 'F-TEST', bios_control: 'DIAL_VAR', scale_enabled: true, scale_wrap: true, scale_suffix: '°',
+                substr_start: '1', substr_length: '3', label: 'D' });
+            appearKey('keypush', 'SU5', { ...bios, substr_start: 'x', label: 'E' });
+            appearKey('keypush', 'SU6', { device_id: '12', button_id: '3298', dcs_id_string_monitor: '599', substr_start: '2', label: 'F' });
+            appearKey('keypush', 'SU7', { source: 'bios', bios_module: 'F-TEST', substr_start: '2', label: 'G' });
+            await waitFor(() => ['SU1', 'SU2', 'SU3', 'SU4', 'SU5', 'SU6', 'SU7'].every((c) => images(c).length), 'SU images');
+            assert.ok(lastSvg('SU6').includes('>--<'), 'no data yet: the placeholder is not cut');
+            assert.ok(lastSvg('SU7').includes('>SETUP<'), 'a set-up warning is not cut');
+            await sendBios(biosFrame({ knob: 2, dial: 32768, text: 'AB12' }));
+            await waitFor(() => lastSvg('SU1').includes('>12<'), 'position 3 to the end');
+            await waitFor(() => lastSvg('SU2').includes('>1<'), 'one character, counted from the end');
+            await waitFor(() => lastSvg('SU4').includes('>180<'), 'cut after scaling: 180 degrees without the unit');
+            await waitFor(() => lastSvg('SU5').includes('>AB12<'), 'invalid start: unchanged');
+            sendState('H*590=ABCDEF');
+            await waitFor(() => lastSvg('SU3').includes('>BCD<'), 'ExportScript text');
+            sendState('H*599=');
+            await sleep(150);
+            assert.ok(lastSvg('SU6').includes('>--<'), 'an empty ExportScript value stays a placeholder');
         });
 
         await test('label_only: the label replaces the value text on push / switch (key and knob), lamp and warnings stay', async () => {

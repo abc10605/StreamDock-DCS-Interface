@@ -424,6 +424,17 @@
                     </div>
                     <div class="form-text">Shown = shown min + (value - input min) / (input max - input min) x (shown max - shown min). Used for the knob's own value and for the value control; it replaces the mapping above.</div>
                 </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <label class="form-label mb-0">Text from position</label>
+                        <input type="text" class="form-control form-control-sm" data-key="substr_start" data-type="signed" placeholder="Empty: off. 1 = first" autocomplete="off">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label mb-0">Length</label>
+                        <input type="text" class="form-control form-control-sm" data-key="substr_length" placeholder="Empty: to the end" autocomplete="off">
+                    </div>
+                    <div class="col-12 form-text">Shows only part of the value text, after mapping or scaling. Position 1 is the first character, -3 the third from the end. Example for 251.275: position 1, length 3 shows 251; position -3 shows 275. Spaces around the result are removed.</div>
+                </div>
             </div>
             <div class="row g-2 mb-2">
                 <div class="col-6">

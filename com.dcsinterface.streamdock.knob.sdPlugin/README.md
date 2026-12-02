@@ -48,6 +48,13 @@ along the knob's travel, so use the percent preset. Some controls already report
 rotary's step is in raw units too: DCS-BIOS suggests 3200 per tick (about 17.6 degrees); enter *Step size per tick* 182
 for about 1 degree.
 
+**Substring of the value** (*Display > Text from position / Length*): shows only part of the value text, for example the
+first digits of a DCS-BIOS frequency string. *Text from position* is 1-based (1 = first character) and may be negative
+(-3 = third from the end); *Length* empty means "to the end"; both empty = off. For `251.275`: position 1 / length 3 shows
+`251`, position -3 shows `275`. It is applied last (after mapping or scaling, so a scaled `180°` can become `180`),
+counts characters rather than bytes, removes spaces around the result, leaves the `--` placeholder and set-up warnings
+alone, and leaves the text unchanged when a number is invalid. Settings: `substr_start`, `substr_length`.
+
 **Release is off by default.** A button is normally tapped, not held, so *Value when released* starts empty and nothing is
 sent on release. Enter a value (e.g. `0`) and it is sent on release; clear it to turn the release off again. This applies to
 DCS Push, DCS Key (Momentary) and the optional press command of the rotary, for both data sources. (The old *Do not send
