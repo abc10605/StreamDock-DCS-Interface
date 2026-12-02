@@ -1,0 +1,158 @@
+# DCS Interface Knob (StreamDock / Mirabox N4 Pro)
+
+Brings DCS World cockpit controls to the **knobs and keys** of a Mirabox N4 Pro. It extends
+[enertial/streamdeck-dcs-interface](https://github.com/enertial/streamdeck-dcs-interface), whose actions are keys only
+(no `Controllers`, SDKVersion 2) and so can never be dropped on a knob. This is a separate Node.js plugin (StreamDock
+SDKVersion 3) with `Knob` and `Keypad` actions that speak the same DCS-ExportScript UDP protocol, or alternatively
+DCS-BIOS (see below). It is licensed GPL-3.0 like the upstream project (see `LICENSE`).
+
+## Actions
+
+Knob actions (`Controllers: ["Knob"]`):
+
+| Action | Rotate | Press / tap screen | Screen |
+|---|---|---|---|
+| **DCS Rotary (Increment)** | Steps a value by *Increment per tick* inside min/max (clamp or cycle), sends `C<device>,<button>,<value>` | Optional separate command (press / release values) | Label, current value, range bar, lamp |
+| **DCS Push (Momentary)** | ignored | Press value on `dialDown`, release value on `dialUp` | Label, lamp |
+| **DCS Switch (Two-state)** | ignored | Sends "state 0" or "state 1" value, chosen from a monitored DCS ID | Label, lamp |
+
+Key actions (`Controllers: ["Keypad"]`) use the same engine, settings, data sources and lookups, so the original
+plugin is no longer needed for keys either:
+
+| Action | Key down / up | Screen |
+|---|---|---|
+| **DCS Key (Momentary)** | Press value on key down, release value on key up | Label, optional value text, lamp |
+| **DCS Key (Two-state Switch)** | On key up sends the value for the current monitored state | Label, lamp |
+| **DCS Key (Increment)** | Each press steps the value up (or down, with *Decrease instead of increase*) inside min/max | Label, value, range bar, lamp |
+
+The lamp can be a small indicator (default on knobs) or light up the **whole screen** (default on keys), in green,
+amber, red or white (*Display > Lamp style / Lamp color*). Original plugin equivalents: momentary button with lamp and
+the UFC / text display buttons = *Key (Momentary)* (value text from a DCS ID or BIOS control, with mapping); switch input
+= *Key (Two-state Switch)*; incremental input = *Key (Increment)*.
+
+Settings keep the upstream key names (`device_id`, `button_id`, `increment_value`, `dcs_id_increment_monitor`, ...), so
+values copied from the original plugin's ID Lookup window carry over. The three upstream features are kept:
+command, image-state monitor (lamp dot) and title monitor (value text, with `0.0=OFF,0.1=ON` mapping).
+
+Improvements over upstream for knobs: multi-tick events, an optimistic value for ~0.6 s so fast turns do not reuse the
+stale exported value, numeric-tolerant value mapping, invert direction, a `SETUP` / `SET STATE ID` warning on the screen,
+and `touchTap` on the N4 Pro screen (handled as a press, per Mirabox guidance, next to `dialDown`/`dialUp`).
+
+## Install
+
+Either double-click `release/com.dcsinterface.streamdock.knob.sdPlugin` (a ZIP installer), or copy the folder
+`com.dcsinterface.streamdock.knob.sdPlugin` (without `plugin/node_modules`) to
+`%APPDATA%\HotSpot\StreamDock\plugins\` and **restart StreamDock once**. The actions appear under the category
+*DCS Interface Knob* when you select a knob on the N4 Pro.
+
+Requirements: StreamDock >= 3.10.188.226 (built-in Node 20), DCS-ExportScript installed as described upstream.
+
+## DCS connection and the port conflict (important)
+
+Defaults: listen `127.0.0.1:1726` (DCS state), send to `26027` (commands, the ExportScript listener). Change them in the
+*DCS connection* panel of any action.
+
+Commands are plain UDP sends, so they work next to the original plugin. **Receiving is different:** the original
+plugin's exe binds UDP 1725 (the Ikarus port in `Config.lua`). On Windows a unicast datagram sent to two sockets bound
+to the same port is delivered to only one of them, so this plugin listens on its own port, 1726.
+
+DCS-ExportScript can feed both ports at once using its built-in D.A.C. output, with no change to `Tools.lua`
+(`ProcessArguments` sends every argument to the Ikarus target and to each `DAC[n]` target, each with its own
+change cache; `R` resets both). In `Saved Games\DCS\Scripts\DCS-ExportScript\Config.lua`:
+```lua
+ExportScript.Config.IkarusPort     = 1725   -- original DCS Interface plugin (unchanged)
+ExportScript.Config.DACExport      = true
+ExportScript.Config.DAC[1].Host     = "127.0.0.1"
+ExportScript.Config.DAC[1].SendPort = 1726   -- this plugin
+```
+Restart DCS after editing. Limit: values computed by a module's custom Lua functions (for example the F-14 fuel,
+altitude and clock gauges) are only sent to the Ikarus target, because the modules' DAC functions are empty. Plain
+cockpit arguments (switch positions, lamps, knob positions) go to both.
+
+Without state the rotary still works: it tracks its own value (starting at *Range min*), but cannot follow changes
+made with the mouse in the cockpit.
+
+The panel shows live status (listening / no data / port busy), can resend the DCS state (`R`), and lists the values it
+has received, which helps checking IDs.
+
+## ID Lookup and auto-fill
+
+Open **ID Lookup (auto-fill)** at the top of any action's settings.
+
+- The DCS install path is read from the registry (`HKCU\Software\Eagle Dynamics\DCS World`) and remembered; edit it
+  and press *Update* if you use another install.
+- The module list shows every `Mods\aircraft` folder that has a `clickabledata.lua`. If DCS is running with
+  ExportScript, the module for the loaded aircraft is selected automatically.
+- Search by hint, element name, device, button ID, DCS ID or seat (two-seaters show `pilot` / `RIO`).
+- Select a row, then:
+  - **Rotary**: *Auto fill rotation* sets Device ID, Button ID, DCS ID, increment per tick (from the click value) and
+    min / max (from the limits), plus the label. *Use as press command* fills the optional press command.
+  - **Push**: *Auto fill press command* sets IDs, the press value and the release value (the other end of the range).
+  - **Switch**: *Auto fill switch* finds the +/- rows of the same element for the two values and uses the element's
+    DCS ID as the state monitor.
+  - *State / lamp ID* and *Value DCS ID* fill the display monitors from the row's DCS ID.
+
+How it works: unlike the original plugin (which runs Lua 5.4 inside its exe), this plugin runs the module's
+`clickabledata.lua` in a JavaScript Lua VM ([fengari](https://github.com/fengari-lua/fengari)) with a small mock of the
+DCS scripting environment (`plugin/extract_clickabledata.lua`, adapted from the upstream script). Compared with the
+upstream script it also provides `get_sim_plugin_path` and variant names for Heatblur's F-14 (`F14` is offered as
+F-14B and F-14A-135-GR, `F14BU` as F-14BU), matches the install path as plain text (paths such as
+`Program Files (x86)` work) and reports seats. Output matches the original script row for row on A-10C, FA-18C and
+F-14B/BU. Modules without clickable cockpit data (FC3 aircraft and similar) show an error message.
+
+## DCS-BIOS source
+
+Each action has a **Data source**: *DCS-ExportScript* (Device / Button / DCS IDs, as above) or *DCS-BIOS* (control
+names such as `PLT_LIGHT_INTENT_INSTRUMENT`).
+
+- **Receive**: the multicast export stream `239.255.50.10:5010` (several programs can listen at once, so there is no
+  port conflict with the original plugin). Whole datagrams are processed (DCS-BIOS 0.11 may send up to 1460 bytes; the
+  original plugin's exe reads at most 1024 per datagram and drops larger ones, which only matters for the first frames
+  of a mission). Values are kept in a persistent memory image and are not cleared by partial aircraft-name frames.
+  Measured with a live DCS-BIOS 0.11.7 / F-14BU session: the original plugin's exe clears its whole state whenever
+  the aircraft name it reads differs from the last one, and DCS-BIOS 0.11 only sends the name words once every 6
+  frames, so the exe cleared its state ~1 frame in 3 and a monitored value was readable in only ~1.5% of frames.
+- **Send**: text commands to UDP `7778`, one per line.
+- **Rotary**: selectors (`fixed_step`) send `INC` / `DEC` per tick, so the knob never needs to know the current value;
+  analog dials (`variable_step`) send `+N` / `-N`; *Wrap around* sends absolute positions (`set_state`) that wrap at
+  the ends. **Push / Switch** send the arguments you choose (`1` / `0`, or `TOGGLE`).
+- **Display**: the value comes from the control's output (`address` / `mask` / `shift_by` in the stream); selector
+  positions are shown by name (`OFF`, `TEST`, ...), text displays as text, and a *state control* drives the lamp.
+- **DCS-BIOS Lookup (auto-fill)**: reads `Saved Games\DCS*\Scripts\DCS-BIOS\doc\json` (found automatically; the newest
+  one is used), selects the module of the aircraft in the stream (`AircraftAliases.json`, so `F-14BU` -> `F-14`),
+  and fills module, control, step size and press arguments from the control's interfaces. Controls without inputs
+  (gauges, lamps) are refused for commands and can be used as state or value controls.
+- The *DCS connection* panel shows DCS-BIOS status (aircraft, packets, largest packet). It can only receive while a
+  mission runs and `Scripts\DCS-BIOS\BIOS.lua` is loaded from `Export.lua`. The DCS-BIOS Hub is not needed.
+
+Known DCS-BIOS 0.11.7 issue seen on the F-14 module: a few controls (`PLT_MIRROR_*`, `RIO_MIRROR_TOP`,
+`RIO_TACAN_COMAND_IND`, `RIO_TCS_FOV`) produce values outside 0..65535 and flood `DCS-BIOS.log`; their values are not
+usable.
+
+## ExportScript module for the F-14BU
+
+ExportScript opens `ExportsModules\<aircraft name>.lua`. DCS reports `F-14BU`, which the ExportScript package does not
+ship, so nothing was exported for that aircraft (`Export.log`: `Unknown Module Name: F-14BU`). A `F-14BU.lua` made from
+`F-14B.lua` plus the 158 cockpit arguments that the current Heatblur F-14BU `clickabledata.lua` has and `F-14B.lua`
+lacks fixes this (`F-14B.lua` itself misses 50 of the F-14B's arguments). The repository's
+`tools/make-exportscript-module.js` creates such a file from your own `F-14B.lua` and DCS installation:
+`node tools/make-exportscript-module.js --dry-run` first, then without `--dry-run` (it never overwrites). Restart DCS
+afterwards; `Export.log` then shows `File Path: ...\F-14BU.lua`.
+
+## Not ported
+
+- The original plugin's DCS-BIOS *button action UI* (control reference window); the DCS-BIOS source above replaces it.
+
+## Development and tests
+
+Needs Node 20 (`cd plugin && npm install`).
+
+- `npm test` - unit tests for the ported logic, the DCS-BIOS stream parser and docs loader, plus an integration run of
+  the real plugin process against a fake StreamDock (WebSocket), a fake ExportScript (UDP) and a fake DCS-BIOS
+  (multicast stream, command port). `PLUGIN_ENTRY=build/index.js npm test` tests the bundle.
+- `npm run bundle` - single-file backend in `plugin/build` (StreamDock's Node has no `ws` / `log4js`).
+- `npm run package` - writes `release/<name>.sdPlugin` from the bundle.
+- `npm run build` - bundle + install into the StreamDock plugins folder (kills the running plugin process).
+
+Not verified on real hardware: how the N4 Pro reports knob image size (the screen falls back to 176x112 SVG scaled by
+the host) and the exact `touchTap` behaviour of your firmware.

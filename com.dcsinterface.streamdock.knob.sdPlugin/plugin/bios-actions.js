@@ -1,0 +1,174 @@
+// Runtime behaviour of the knob actions when their source is DCS-BIOS (settings.source === 'bios').
+const L = require('./logic');
+const docs = require('./bios-docs');
+
+const OPTIMISTIC_MS = 600;
+const PULSE_STEP_LIMIT = 20;
+const DEFAULT_VARIABLE_STEP = 3200;
+
+const identifierOk = (id) => /^[A-Za-z0-9_]+$/.test(String(id ?? ''));
+const argumentOk = (value) => /^[A-Za-z0-9_+-]+$/.test(String(value ?? '').trim());
+
+function createBiosActions({ plugin, bios, runtime, scheduleRender, getDocDir, translateValue }) {
+    const controlOf = (s, id) => docs.getControl(getDocDir(), s.bios_module, id);
+    const integerOutput = (c) => c?.outputs.find((o) => o.type === 'integer');
+    const stringOutput = (c) => c?.outputs.find((o) => o.type === 'string');
+    const readInteger = (c) => {
+        const o = integerOutput(c);
+        return o ? bios.stream.readInteger(o.address, o.mask, o.shift) : undefined;
+    };
+    const readText = (c) => {
+        const o = stringOutput(c);
+        return o ? bios.stream.readString(o.address, o.maxLength || 16) : undefined;
+    };
+
+    // After our own command the exported value lags behind: show the value we expect for a moment.
+    function currentInteger(context, c) {
+        const rt = runtime.get(context);
+        if (rt?.biosOptimistic && Date.now() - rt.biosOptimistic.at < OPTIMISTIC_MS) return rt.biosOptimistic.value;
+        return readInteger(c);
+    }
+
+    function lampState(s) {
+        if (!s.bios_state_control) return null;
+        const c = controlOf(s, s.bios_state_control);
+        const value = c ? readInteger(c) : undefined;
+        if (value === undefined) return 0;
+        return L.evaluateLamp(String(value), s.dcs_id_compare_condition, s.dcs_id_comparison_value);
+    }
+
+    function valueText(context, s, c) {
+        if (!c) return null;
+        if (stringOutput(c)) {
+            const text = readText(c);
+            return text === undefined ? '--' : text.trimEnd() || '--';
+        }
+        const value = currentInteger(context, c);
+        if (value === undefined) return '--';
+        if (s.string_monitor_passthrough_check === false) return translateValue(s, value);
+        return c.positions && c.positions[value] !== undefined ? String(c.positions[value]) : String(value);
+    }
+
+    function buildView(context, s) {
+        const kind = runtime.get(context).behavior;
+        const command = controlOf(s, s.bios_control);
+        const view = { label: s.label || '', value: null, fraction: null, lamp: lampState(s), warn: false };
+        if (!command) {
+            view.value = 'SETUP';
+            view.warn = true;
+            return view;
+        }
+        const valueControl = s.bios_value_control ? controlOf(s, s.bios_value_control) : (kind === 'rotary' ? command : null);
+        view.value = valueText(context, s, valueControl);
+        if (kind === 'rotary') {
+            const out = integerOutput(command);
+            const value = currentInteger(context, command);
+            if (out?.max > 0 && value !== undefined) view.fraction = Math.min(1, Math.max(0, value / out.max));
+        }
+        if (kind === 'toggle' && view.lamp === null) {
+            view.value = 'SET STATE';
+            view.warn = true;
+        }
+        return view;
+    }
+
+    // ---- commands ---------------------------------------------------------------------------------------------
+
+    const hasInterface = (c, name) => c.inputs.some((i) => i.interface === name);
+    const inputOf = (c, name) => c.inputs.find((i) => i.interface === name);
+
+    function pickRotateMode(c, cycle) {
+        const maxKnown = Number.isFinite(inputOf(c, 'set_state')?.max ?? integerOutput(c)?.max);
+        if (cycle && hasInterface(c, 'set_state') && maxKnown) return 'set_state';
+        if (hasInterface(c, 'fixed_step')) return 'fixed_step';
+        if (hasInterface(c, 'variable_step')) return 'variable_step';
+        if (hasInterface(c, 'set_state')) return 'set_state';
+        return null;
+    }
+
+    function stepInteger(value, ticks, max, cycle) {
+        let next = value;
+        const direction = Math.sign(ticks);
+        for (let i = 0; i < Math.abs(ticks); i++) {
+            next += direction;
+            if (Number.isFinite(max)) {
+                if (next < 0) next = cycle ? max : 0;
+                else if (next > max) next = cycle ? 0 : max;
+            }
+        }
+        return Number.isFinite(max) ? next : Math.max(0, next);
+    }
+
+    function rotate(context, s, ticks) {
+        if (!Number.isFinite(ticks) || ticks === 0) return;
+        const rt = runtime.get(context);
+        const c = controlOf(s, s.bios_control);
+        const cycle = !!s.increment_cycle_allowed_check;
+        const mode = c && pickRotateMode(c, cycle);
+        if (!mode) {
+            plugin.showAlert(context);
+            return;
+        }
+        const direction = s.invert_direction ? -ticks : ticks;
+        const out = integerOutput(c);
+        const max = inputOf(c, 'set_state')?.max ?? out?.max;
+        const current = currentInteger(context, c) ?? 0;
+        let lines;
+        let expected;
+        if (mode === 'fixed_step') {
+            const count = Math.min(Math.abs(direction), PULSE_STEP_LIMIT);
+            lines = Array(count).fill(`${c.id} ${direction > 0 ? 'INC' : 'DEC'}`);
+            expected = stepInteger(current, Math.sign(direction) * count, max, false);
+        } else if (mode === 'variable_step') {
+            const size = (Number(s.bios_step) > 0 ? Number(s.bios_step) : inputOf(c, 'variable_step').step) || DEFAULT_VARIABLE_STEP;
+            const amount = Math.round(size * Math.abs(direction));
+            lines = [`${c.id} ${direction > 0 ? '+' : '-'}${amount}`];
+            expected = Math.min(out?.max ?? 65535, Math.max(0, current + Math.sign(direction) * amount));
+        } else {
+            expected = stepInteger(current, direction, max, cycle);
+            lines = [`${c.id} ${expected}`];
+        }
+        if (!bios.sendLines(lines)) {
+            plugin.showAlert(context);
+            return;
+        }
+        rt.biosOptimistic = { value: expected, at: Date.now() };
+        scheduleRender(context);
+        clearTimeout(rt.expiryTimer);
+        rt.expiryTimer = setTimeout(() => scheduleRender(context), OPTIMISTIC_MS + 30);
+    }
+
+    function pressTarget(kind, s) {
+        return kind === 'rotary'
+            ? { enabled: !!s.push_enabled, id: s.bios_push_control }
+            : { enabled: true, id: s.bios_control };
+    }
+
+    function sendArgument(context, id, argument) {
+        if (!identifierOk(id) || !argumentOk(argument)) {
+            plugin.showAlert(context);
+            return false;
+        }
+        return bios.sendLines([`${id} ${String(argument).trim()}`]);
+    }
+
+    function press(context, s) {
+        const target = pressTarget(runtime.get(context).behavior, s);
+        if (target.enabled) sendArgument(context, target.id, s.bios_press_arg);
+    }
+
+    function release(context, s) {
+        const target = pressTarget(runtime.get(context).behavior, s);
+        if (target.enabled && !s.disable_release_check && String(s.bios_release_arg ?? '').trim() !== '') {
+            sendArgument(context, target.id, s.bios_release_arg);
+        }
+    }
+
+    function toggle(context, s) {
+        sendArgument(context, s.bios_control, lampState(s) ? s.bios_second_arg : s.bios_first_arg);
+    }
+
+    return { buildView, rotate, press, release, toggle };
+}
+
+module.exports = { createBiosActions };

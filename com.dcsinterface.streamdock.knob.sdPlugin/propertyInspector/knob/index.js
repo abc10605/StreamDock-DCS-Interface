@@ -1,0 +1,228 @@
+/// <reference path="../utils/common.js" />
+/// <reference path="../utils/action.js" />
+
+const $local = false, $back = false, $dom = {
+    main: $('.sdpi-wrapper'),
+    status: $('#status'),
+    biosStatus: $('#biosStatus'),
+    values: $('#values'),
+    ip: $('#connIp'),
+    rx: $('#connRx'),
+    tx: $('#connTx'),
+    biosGroup: $('#biosGroup'),
+    biosRx: $('#biosRx'),
+    biosTx: $('#biosTx'),
+    applyConn: $('#applyConn'),
+    resetDcs: $('#resetDcs'),
+    showValues: $('#showValues'),
+    mappingRow: $('#mappingRow'),
+    commandTitle: $('#commandTitle'),
+    pushTitle: $('#pushTitle'),
+    passthrough: $('#passthrough')
+};
+
+// Mirrors the defaults in plugin/index.js
+const DISPLAY_DEFAULTS = {
+    label: '',
+    dcs_id_string_monitor: '',
+    string_monitor_passthrough_check: true,
+    string_monitor_mapping: '',
+    dcs_id_compare_monitor: '',
+    dcs_id_compare_condition: 'GREATER_THAN',
+    dcs_id_comparison_value: '0',
+    lamp_style: 'dot',
+    lamp_color: 'green'
+};
+const PUSH_VALUES = { press_value: '1', release_value: '0', disable_release_check: false };
+const BIOS_COMMON = { bios_module: '', bios_control: '', bios_value_control: '', bios_state_control: '' };
+const BIOS_PUSH = { bios_press_arg: '1', bios_release_arg: '0' };
+const DEFAULTS = {
+    rotary: {
+        source: 'exportscript',
+        ...DISPLAY_DEFAULTS, ...PUSH_VALUES,
+        device_id: '', button_id: '', dcs_id_increment_monitor: '',
+        increment_value: '0.1', increment_min: '0', increment_max: '1',
+        increment_cycle_allowed_check: false, invert_direction: false,
+        push_enabled: false, push_device_id: '', push_button_id: '',
+        ...BIOS_COMMON, ...BIOS_PUSH, bios_step: '', bios_push_control: ''
+    },
+    push: { source: 'exportscript', ...DISPLAY_DEFAULTS, ...PUSH_VALUES, device_id: '', button_id: '', ...BIOS_COMMON, ...BIOS_PUSH },
+    toggle: {
+        source: 'exportscript',
+        ...DISPLAY_DEFAULTS, device_id: '', button_id: '',
+        send_when_first_state_value: '1', send_when_second_state_value: '-1',
+        ...BIOS_COMMON, bios_first_arg: '1', bios_second_arg: '0'
+    }
+};
+// Key actions use the same settings as their knob counterpart: keypush = push, keyswitch = toggle, keyincrement = rotary.
+const BEHAVIOR = { keypush: 'push', keyswitch: 'toggle', keyincrement: 'rotary' };
+const KEY_DEFAULTS = { lamp_style: 'fill' };
+const COMMAND_TITLES = {
+    rotary: 'Rotation command (each tick sends the new value)',
+    push: 'DCS Command',
+    toggle: 'DCS Command'
+};
+const DEFAULT_CONNECTION = { ip: '127.0.0.1', rxPort: 1726, txPort: 26027 };
+const DEFAULT_BIOS = { group: '239.255.50.10', rxPort: 5010, txPort: 7778 };
+
+const actionName = () => $action.split('.').pop();
+const isKey = () => actionName() in BEHAVIOR;
+const kind = () => BEHAVIOR[actionName()] || actionName();
+const defaultsFor = () => ({ ...(DEFAULTS[kind()] || {}), ...(isKey() ? KEY_DEFAULTS : {}) });
+const fields = () => $('[data-key]', true);
+let pollTimer = null;
+let currentSource = 'exportscript';
+
+const isEmptyOrNumber = (text) => text === '' || /^[+-]?(\d+\.?\d*|\.\d+)$/.test(text);
+const isEmptyOrInteger = (text) => text === '' || /^\d+$/.test(text);
+
+function validate(el) {
+    const key = el.dataset.key;
+    if (el.type === 'checkbox' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || key === 'label' || el.dataset.type === 'text') return;
+    const text = el.value.trim();
+    const ok = el.dataset.type === 'number' ? isEmptyOrNumber(text) : isEmptyOrInteger(text);
+    el.classList.toggle('is-invalid', !ok);
+}
+
+function applyKind() {
+    for (const el of $('[data-for], [data-src]', true)) {
+        const kindOk = !el.dataset.for || el.dataset.for.split(' ').includes(kind());
+        const sourceOk = !el.dataset.src || el.dataset.src === currentSource;
+        const keyHidden = isKey() && el.dataset.hideForKey === kind();
+        el.hidden = !(kindOk && sourceOk) || keyHidden;
+    }
+    $dom.commandTitle.textContent = (isKey() && kind() === 'rotary') ? 'Press command (each press sends the new value)' : (COMMAND_TITLES[kind()] || 'DCS Command');
+    for (const label of $('[data-invert-label]', true)) {
+        label.textContent = isKey() ? 'Decrease instead of increase' : 'Invert rotation direction';
+    }
+    $dom.pushTitle.textContent = kind() === 'rotary' ? 'Press command (optional)' : 'Press command';
+}
+
+function updateMappingVisibility() {
+    $dom.mappingRow.hidden = $dom.passthrough.checked;
+}
+
+function fillSettings(settings) {
+    const defaults = defaultsFor();
+    for (const el of fields()) {
+        const key = el.dataset.key;
+        if (!(key in defaults)) continue;
+        let value = settings[key];
+        if (value === undefined) {
+            value = defaults[key];
+            $settings[key] = value;
+        }
+        if (el.type === 'checkbox') el.checked = !!value;
+        else el.value = value;
+        validate(el);
+    }
+    currentSource = settings.source || defaults.source;
+    applyKind();
+    updateMappingVisibility();
+}
+
+function describeStatus(status) {
+    const where = `${status.ip}:${status.rxPort}`;
+    if (status.state === 'bind-error') {
+        return `ExportScript: cannot listen on ${where} (${status.error}). Commands are still sent, but values are not read back, so the knob tracks its own value.`;
+    }
+    if (status.state !== 'listening') return 'ExportScript: not connected.';
+    if (!status.packets) {
+        return `ExportScript: listening on ${where}, no data yet. Start a DCS mission with DCS-ExportScript running (an aircraft without an ExportScript module exports nothing). If the original DCS Interface plugin is also running, it may be holding this port (see README).`;
+    }
+    const age = status.lastPacketAgeMs === null ? '' : `, last packet ${(status.lastPacketAgeMs / 1000).toFixed(1)} s ago`;
+    return `ExportScript: receiving on ${where}: ${status.module || 'module unknown'}, ${status.ids} values${age}.`;
+}
+
+function describeBios(status, active) {
+    if (!active) return 'DCS-BIOS: not used yet (select it as the data source of an action).';
+    const where = `${status.group}:${status.rxPort}`;
+    if (status.state === 'bind-error') return `DCS-BIOS: cannot listen on ${where} (${status.error}).`;
+    if (status.state !== 'listening') return 'DCS-BIOS: not connected.';
+    if (!status.packets) {
+        return `DCS-BIOS: listening on ${where}, no data yet. Start a mission with DCS-BIOS installed (Export.lua loads Scripts\\DCS-BIOS\\BIOS.lua).`;
+    }
+    const age = status.lastPacketAgeMs === null ? '' : `, last packet ${(status.lastPacketAgeMs / 1000).toFixed(1)} s ago`;
+    return `DCS-BIOS: receiving ${status.aircraft || 'aircraft unknown'}, ${status.packets} packets (largest ${status.largestPacket} B), ${status.words} values${age}.`;
+}
+
+function showConnection(connection) {
+    const c = { ...DEFAULT_CONNECTION, ...(connection || {}) };
+    if (document.activeElement !== $dom.ip) $dom.ip.value = c.ip;
+    if (document.activeElement !== $dom.rx) $dom.rx.value = c.rxPort;
+    if (document.activeElement !== $dom.tx) $dom.tx.value = c.txPort;
+}
+
+function showBiosConnection(bios) {
+    const c = { ...DEFAULT_BIOS, ...(bios || {}) };
+    if (document.activeElement !== $dom.biosGroup) $dom.biosGroup.value = c.group;
+    if (document.activeElement !== $dom.biosRx) $dom.biosRx.value = c.rxPort;
+    if (document.activeElement !== $dom.biosTx) $dom.biosTx.value = c.txPort;
+}
+
+const $propEvent = {
+    didReceiveSettings({ settings }) {
+        applyKind();
+        fillSettings(settings);
+        if (!pollTimer) {
+            $websocket.getGlobalSettings();
+            $websocket.sendToPlugin({ cmd: 'status' });
+            pollTimer = setInterval(() => $websocket.sendToPlugin({ cmd: 'status' }), 2000);
+        }
+    },
+    didReceiveGlobalSettings({ settings }) {
+        showConnection(settings?.connection);
+        showBiosConnection(settings?.bios);
+    },
+    sendToPropertyInspector(payload) {
+        const name = String(payload.event);
+        if (name.startsWith('lookup')) {
+            handleLookupEvent(payload);
+        } else if (name.startsWith('bios')) {
+            handleBiosLookupEvent(payload);
+        } else if (name === 'status') {
+            $dom.status.textContent = describeStatus(payload.status);
+            $dom.biosStatus.textContent = describeBios(payload.bios || {}, payload.biosActive);
+            showConnection(payload.status);
+            if (payload.biosActive) showBiosConnection(payload.bios);
+        } else if (name === 'values') {
+            $dom.values.hidden = false;
+            $dom.values.value = `${payload.module || 'module unknown'}\n${payload.text || '(no values received yet)'}`;
+        }
+    }
+};
+
+for (const el of fields()) {
+    el.on('change', () => {
+        const key = el.dataset.key;
+        $settings[key] = el.type === 'checkbox' ? el.checked : el.value.trim();
+        validate(el);
+        if (key === 'string_monitor_passthrough_check') updateMappingVisibility();
+        if (key === 'source') {
+            currentSource = el.value;
+            applyKind();
+        }
+    });
+}
+
+$dom.applyConn.on('click', () => {
+    const rxPort = Number($dom.rx.value);
+    const txPort = Number($dom.tx.value);
+    const biosRx = Number($dom.biosRx.value);
+    const biosTx = Number($dom.biosTx.value);
+    const validPort = (n) => Number.isInteger(n) && n > 0 && n < 65536;
+    if (![rxPort, txPort, biosRx, biosTx].every(validPort)) {
+        $dom.status.textContent = 'Ports must be numbers between 1 and 65535.';
+        return;
+    }
+    const ip = $dom.ip.value.trim() || DEFAULT_CONNECTION.ip;
+    $websocket.sendToPlugin({
+        cmd: 'setConnection',
+        connection: { ip, rxPort, txPort },
+        bios: { host: ip, group: $dom.biosGroup.value.trim() || DEFAULT_BIOS.group, rxPort: biosRx, txPort: biosTx }
+    });
+    $dom.status.textContent = 'Applying...';
+});
+
+$dom.resetDcs.on('click', () => $websocket.sendToPlugin({ cmd: 'reset' }));
+$dom.showValues.on('click', () => $websocket.sendToPlugin({ cmd: 'values' }));

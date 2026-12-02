@@ -1,0 +1,30 @@
+{
+  "Name": "DCS Interface 旋钮",
+  "Description": "使用 DCS-ExportScript 或 DCS-BIOS，通过 StreamDock 旋钮与按键（Mirabox N4 Pro）操作 DCS World 座舱的旋钮、开关与按钮。",
+  "Category": "DCS Interface 旋钮",
+  "com.dcsinterface.streamdock.knob.rotary": {
+    "Name": "DCS 旋钮（增量）",
+    "Tooltip": "旋转以递增／递减 DCS 可点击项目的数值；按下可发送可选的按钮指令"
+  },
+  "com.dcsinterface.streamdock.knob.push": {
+    "Name": "DCS 按钮（瞬时）",
+    "Tooltip": "按下旋钮（或点击其屏幕）即向 DCS 按钮发送按下／松开数值"
+  },
+  "com.dcsinterface.streamdock.knob.toggle": {
+    "Name": "DCS 开关（双态）",
+    "Tooltip": "按下旋钮即根据监视的 DCS 状态切换双位置开关"
+  },
+  "com.dcsinterface.streamdock.knob.keypush": {
+    "Name": "DCS 按键（瞬时）",
+    "Tooltip": "按下按键即向 DCS 按钮发送按下／松开数值，并显示标签、数值与指示灯"
+  },
+  "com.dcsinterface.streamdock.knob.keyswitch": {
+    "Name": "DCS 按键（双态开关）",
+    "Tooltip": "按下按键即根据监视的 DCS 状态切换双位置开关"
+  },
+  "com.dcsinterface.streamdock.knob.keyincrement": {
+    "Name": "DCS 按键（增量）",
+    "Tooltip": "每按一次就在范围内递增（或递减）DCS 数值，适合旋钮与多段开关"
+  },
+  "Localization": {}
+}

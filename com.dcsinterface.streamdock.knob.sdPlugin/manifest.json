@@ -1,0 +1,103 @@
+{
+  "SDKVersion": 3,
+  "Author": "DCS Interface Knob (port of enertial/streamdeck-dcs-interface)",
+  "Name": "DCS Interface Knob",
+  "Description": "Control DCS World cockpit dials, switches and buttons from StreamDock knobs (Mirabox N4 Pro), using DCS-ExportScript.",
+  "Category": "DCS Interface Knob",
+  "Icon": "static/App-logo.svg",
+  "CategoryIcon": "static/App-logo.svg",
+  "URL": "https://github.com/enertial/streamdeck-dcs-interface",
+  "Version": "0.1.0",
+  "CodePathWin": "plugin/index.js",
+  "OS": [
+    { "Platform": "windows", "MinimumVersion": "10" }
+  ],
+  "Software": { "MinimumVersion": "3.10.188.226" },
+  "Nodejs": { "Version": "20" },
+  "Actions": [
+    {
+      "UUID": "com.dcsinterface.streamdock.knob.rotary",
+      "Name": "DCS Rotary (Increment)",
+      "Tooltip": "Rotate to step a DCS clickable value; press to send an optional button command",
+      "Icon": "static/rotary.svg",
+      "PropertyInspectorPath": "propertyInspector/knob/index.html",
+      "Controllers": ["Knob"],
+      "DisableAutomaticStates": true,
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        { "Image": "static/rotary.svg", "ShowTitle": false, "TitleAlignment": "center", "FontSize": "12" }
+      ]
+    },
+    {
+      "UUID": "com.dcsinterface.streamdock.knob.push",
+      "Name": "DCS Push (Momentary)",
+      "Tooltip": "Press the knob (or tap its screen) to send press / release values to a DCS button",
+      "Icon": "static/push.svg",
+      "PropertyInspectorPath": "propertyInspector/knob/index.html",
+      "Controllers": ["Knob"],
+      "DisableAutomaticStates": true,
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        { "Image": "static/push.svg", "ShowTitle": false, "TitleAlignment": "center", "FontSize": "12" }
+      ]
+    },
+    {
+      "UUID": "com.dcsinterface.streamdock.knob.toggle",
+      "Name": "DCS Switch (Two-state)",
+      "Tooltip": "Press the knob to flip a two-position DCS switch, based on a monitored DCS state",
+      "Icon": "static/toggle.svg",
+      "PropertyInspectorPath": "propertyInspector/knob/index.html",
+      "Controllers": ["Knob"],
+      "DisableAutomaticStates": true,
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        { "Image": "static/toggle.svg", "ShowTitle": false, "TitleAlignment": "center", "FontSize": "12" }
+      ]
+    },
+    {
+      "UUID": "com.dcsinterface.streamdock.knob.keypush",
+      "Name": "DCS Key (Momentary)",
+      "Tooltip": "Press the key to send press / release values to a DCS button; shows a label, a value and a lamp",
+      "Icon": "static/keypush.svg",
+      "PropertyInspectorPath": "propertyInspector/knob/index.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        { "Image": "static/keypush.svg", "ShowTitle": false, "TitleAlignment": "center", "FontSize": "12" }
+      ]
+    },
+    {
+      "UUID": "com.dcsinterface.streamdock.knob.keyswitch",
+      "Name": "DCS Key (Two-state Switch)",
+      "Tooltip": "Press the key to flip a two-position DCS switch, based on a monitored DCS state",
+      "Icon": "static/keyswitch.svg",
+      "PropertyInspectorPath": "propertyInspector/knob/index.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        { "Image": "static/keyswitch.svg", "ShowTitle": false, "TitleAlignment": "center", "FontSize": "12" }
+      ]
+    },
+    {
+      "UUID": "com.dcsinterface.streamdock.knob.keyincrement",
+      "Name": "DCS Key (Increment)",
+      "Tooltip": "Each press steps a DCS value up (or down) inside a range, for dials and multi-position switches",
+      "Icon": "static/keyincrement.svg",
+      "PropertyInspectorPath": "propertyInspector/knob/index.html",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        { "Image": "static/keyincrement.svg", "ShowTitle": false, "TitleAlignment": "center", "FontSize": "12" }
+      ]
+    }
+  ]
+}

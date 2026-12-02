@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8" />
+    <title>DCS Interface Knob - Property Inspector</title>
+    <link href="../utils/bootstrap-icons.css" rel="stylesheet">
+    <link href="../utils/bootstrap.min.css" rel="stylesheet">
+</head>
+
+<body>
+    <div class="sdpi-wrapper p-2">
+
+        <section data-for="rotary push toggle" class="mb-3">
+            <label class="form-label mb-0">Data source</label>
+            <select class="form-select form-select-sm" data-key="source">
+                <option value="exportscript">DCS-ExportScript (Device / Button / DCS IDs)</option>
+                <option value="bios">DCS-BIOS (control names)</option>
+            </select>
+        </section>
+
+        <section data-for="rotary push toggle" data-src="bios" class="mb-3">
+            <details id="biosDetails">
+                <summary class="text-info fw-bold">DCS-BIOS Lookup (auto-fill)</summary>
+                <div class="mt-2">
+                    <label class="form-label mb-0">DCS-BIOS documentation folder (doc\json)</label>
+                    <div class="input-group input-group-sm mb-2">
+                        <input id="bkPath" type="text" class="form-control" placeholder="...\Saved Games\DCS\Scripts\DCS-BIOS\doc\json" autocomplete="off">
+                        <button id="bkPathApply" class="btn btn-secondary">Update</button>
+                    </div>
+                    <div class="input-group input-group-sm mb-1">
+                        <select id="bkModule" class="form-select"></select>
+                        <button id="bkReload" class="btn btn-secondary">Reload</button>
+                    </div>
+                    <div id="bkInfo" class="form-text mb-2">Open to load.</div>
+                    <input id="bkSearch" type="text" class="form-control form-control-sm mb-2" placeholder="Search control, description, category or type..." autocomplete="off">
+                    <div id="bkList" class="lk-list"></div>
+                    <div id="bkCount" class="form-text"></div>
+                    <div id="bkSelected" class="small mt-2"></div>
+                    <div id="bkActions" class="d-flex flex-wrap gap-1 mt-1"></div>
+                    <div id="bkResult" class="form-text mt-1"></div>
+                </div>
+            </details>
+        </section>
+
+        <section data-for="rotary push toggle" data-src="exportscript" class="mb-3">
+            <details id="lookupDetails">
+                <summary class="text-info fw-bold">ID Lookup (auto-fill)</summary>
+                <div class="mt-2">
+                    <label class="form-label mb-0">DCS install path</label>
+                    <div class="input-group input-group-sm mb-2">
+                        <input id="lkPath" type="text" class="form-control" placeholder="C:\Program Files\Eagle Dynamics\DCS World" autocomplete="off">
+                        <button id="lkPathApply" class="btn btn-secondary">Update</button>
+                    </div>
+                    <div class="input-group input-group-sm mb-1">
+                        <select id="lkModule" class="form-select"></select>
+                        <button id="lkReload" class="btn btn-secondary">Reload</button>
+                    </div>
+                    <div id="lkInfo" class="form-text mb-2">Open to load.</div>
+                    <input id="lkSearch" type="text" class="form-control form-control-sm mb-2" placeholder="Search hint, element, device or ID..." autocomplete="off">
+                    <div id="lkList" class="lk-list"></div>
+                    <div id="lkCount" class="form-text"></div>
+                    <div id="lkSelected" class="small mt-2"></div>
+                    <div id="lkActions" class="d-flex flex-wrap gap-1 mt-1"></div>
+                    <div id="lkResult" class="form-text mt-1"></div>
+                </div>
+            </details>
+        </section>
+
+        <section data-for="rotary push toggle" data-src="bios" class="mb-3">
+            <h6 class="text-info">DCS-BIOS command</h6>
+            <div class="row g-2 mb-2">
+                <div class="col-4">
+                    <label class="form-label mb-0">Module</label>
+                    <input type="text" class="form-control form-control-sm" data-key="bios_module" data-type="text" placeholder="e.g. F-14" autocomplete="off">
+                </div>
+                <div class="col-8">
+                    <label class="form-label mb-0">Control</label>
+                    <input type="text" class="form-control form-control-sm" data-key="bios_control" data-type="text" placeholder="e.g. PLT_LIGHT_INTENT_INSTRUMENT" autocomplete="off">
+                </div>
+            </div>
+            <div data-for="rotary">
+                <div class="mb-2">
+                    <label class="form-label mb-0">Step size per tick (analog dials only)</label>
+                    <input type="text" class="form-control form-control-sm" data-key="bios_step" data-type="number" placeholder="Empty: value suggested by DCS-BIOS (3200)" autocomplete="off">
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="biosCycle" data-key="increment_cycle_allowed_check" data-type="check">
+                    <label class="form-check-label" for="biosCycle">Wrap around at the ends (selectors, sends absolute positions)</label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="biosInvert" data-key="invert_direction" data-type="check">
+                    <label class="form-check-label" for="biosInvert" data-invert-label>Invert rotation direction</label>
+                </div>
+                <div class="form-text">Selectors step with INC / DEC, analog dials with +/- steps.</div>
+            </div>
+            <div data-for="toggle">
+                <div class="row g-2 mb-2">
+                    <div class="col">
+                        <label class="form-label mb-0">Send when state is 0</label>
+                        <input type="text" class="form-control form-control-sm" data-key="bios_first_arg" data-type="text" placeholder="1 or TOGGLE" autocomplete="off">
+                    </div>
+                    <div class="col">
+                        <label class="form-label mb-0">Send when state is 1</label>
+                        <input type="text" class="form-control form-control-sm" data-key="bios_second_arg" data-type="text" placeholder="0 or TOGGLE" autocomplete="off">
+                    </div>
+                </div>
+                <div class="form-text">State comes from the "State / lamp control" in the Display section below.</div>
+            </div>
+        </section>
+
+        <section data-for="rotary push" data-hide-for-key="rotary" data-src="bios" class="mb-3">
+            <h6 class="text-info">Press command</h6>
+            <div data-for="rotary">
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="biosPushEnabled" data-key="push_enabled" data-type="check">
+                    <label class="form-check-label" for="biosPushEnabled">Send a command when the knob is pressed</label>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label mb-0">Control to press</label>
+                    <input type="text" class="form-control form-control-sm" data-key="bios_push_control" data-type="text" placeholder="e.g. PLT_MASTER_ARM" autocomplete="off">
+                </div>
+            </div>
+            <div class="row g-2 mb-2">
+                <div class="col">
+                    <label class="form-label mb-0">Argument while pressed</label>
+                    <input type="text" class="form-control form-control-sm" data-key="bios_press_arg" data-type="text" placeholder="1 or TOGGLE" autocomplete="off">
+                </div>
+                <div class="col">
+                    <label class="form-label mb-0">Argument when released</label>
+                    <input type="text" class="form-control form-control-sm" data-key="bios_release_arg" data-type="text" placeholder="0" autocomplete="off">
+                </div>
+            </div>
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="biosNoRelease" data-key="disable_release_check" data-type="check">
+                <label class="form-check-label" for="biosNoRelease">Do not send anything on release</label>
+            </div>
+        </section>
+
+        <section data-for="rotary push toggle" data-src="exportscript" class="mb-3">
+            <h6 class="text-info" id="commandTitle">DCS Command</h6>
+            <div class="row g-2 mb-2">
+                <div class="col">
+                    <label class="form-label mb-0">Device ID</label>
+                    <input type="text" class="form-control form-control-sm" data-key="device_id" placeholder="Number" autocomplete="off">
+                </div>
+                <div class="col">
+                    <label class="form-label mb-0">Button ID</label>
+                    <input type="text" class="form-control form-control-sm" data-key="button_id" placeholder="Number" autocomplete="off">
+                </div>
+            </div>
+
+            <div data-for="rotary">
+                <div class="row g-2 mb-2">
+                    <div class="col">
+                        <label class="form-label mb-0">Increment per tick</label>
+                        <input type="text" class="form-control form-control-sm" data-key="increment_value" data-type="number" placeholder="0.1" autocomplete="off">
+                    </div>
+                    <div class="col">
+                        <label class="form-label mb-0">Range min</label>
+                        <input type="text" class="form-control form-control-sm" data-key="increment_min" data-type="number" placeholder="0" autocomplete="off">
+                    </div>
+                    <div class="col">
+                        <label class="form-label mb-0">Range max</label>
+                        <input type="text" class="form-control form-control-sm" data-key="increment_max" data-type="number" placeholder="1" autocomplete="off">
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label mb-0">DCS ID (current value, keeps the knob in sync)</label>
+                    <input type="text" class="form-control form-control-sm" data-key="dcs_id_increment_monitor" placeholder="Optional number" autocomplete="off">
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="cycle" data-key="increment_cycle_allowed_check" data-type="check">
+                    <label class="form-check-label" for="cycle">Allow cycling to the other end of the range</label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="invert" data-key="invert_direction" data-type="check">
+                    <label class="form-check-label" for="invert" data-invert-label>Invert rotation direction</label>
+                </div>
+            </div>
+
+            <div data-for="toggle">
+                <div class="row g-2 mb-2">
+                    <div class="col">
+                        <label class="form-label mb-0">Send when state is 0</label>
+                        <input type="text" class="form-control form-control-sm" data-key="send_when_first_state_value" data-type="number" placeholder="1" autocomplete="off">
+                    </div>
+                    <div class="col">
+                        <label class="form-label mb-0">Send when state is 1</label>
+                        <input type="text" class="form-control form-control-sm" data-key="send_when_second_state_value" data-type="number" placeholder="-1" autocomplete="off">
+                    </div>
+                </div>
+                <div class="form-text">State comes from the "State / lamp" DCS ID in the Display section below.</div>
+            </div>
+        </section>
+
+        <section data-for="rotary push" data-hide-for-key="rotary" data-src="exportscript" class="mb-3">
+            <h6 class="text-info" id="pushTitle">Press command</h6>
+            <div data-for="rotary">
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="pushEnabled" data-key="push_enabled" data-type="check">
+                    <label class="form-check-label" for="pushEnabled">Send a command when the knob is pressed</label>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col">
+                        <label class="form-label mb-0">Device ID</label>
+                        <input type="text" class="form-control form-control-sm" data-key="push_device_id" placeholder="Number" autocomplete="off">
+                    </div>
+                    <div class="col">
+                        <label class="form-label mb-0">Button ID</label>
+                        <input type="text" class="form-control form-control-sm" data-key="push_button_id" placeholder="Number" autocomplete="off">
+                    </div>
+                </div>
+            </div>
+            <div class="row g-2 mb-2">
+                <div class="col">
+                    <label class="form-label mb-0">Value while pressed</label>
+                    <input type="text" class="form-control form-control-sm" data-key="press_value" data-type="number" placeholder="1" autocomplete="off">
+                </div>
+                <div class="col">
+                    <label class="form-label mb-0">Value when released</label>
+                    <input type="text" class="form-control form-control-sm" data-key="release_value" data-type="number" placeholder="0" autocomplete="off">
+                </div>
+            </div>
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="noRelease" data-key="disable_release_check" data-type="check">
+                <label class="form-check-label" for="noRelease">Do not send a value on release</label>
+            </div>
+        </section>
+
+        <section data-for="rotary push toggle" class="mb-3">
+            <h6 class="text-info">Display (screen / key)</h6>
+            <div class="mb-2">
+                <label class="form-label mb-0">Label</label>
+                <input type="text" class="form-control form-control-sm" data-key="label" placeholder="e.g. HDG" autocomplete="off">
+            </div>
+            <div class="mb-2" data-src="exportscript">
+                <label class="form-label mb-0">Value DCS ID (text shown on screen)</label>
+                <input type="text" class="form-control form-control-sm" data-key="dcs_id_string_monitor" placeholder="Optional number" autocomplete="off">
+                <div class="form-text" data-for="rotary">Empty: shows the rotary value itself.</div>
+            </div>
+            <div class="mb-2" data-src="bios">
+                <label class="form-label mb-0">Value control (text shown on screen)</label>
+                <input type="text" class="form-control form-control-sm" data-key="bios_value_control" data-type="text" placeholder="Optional control name" autocomplete="off">
+                <div class="form-text" data-for="rotary">Empty: shows the rotary control's own value (selector positions are shown by name).</div>
+            </div>
+            <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" id="passthrough" data-key="string_monitor_passthrough_check" data-type="check">
+                <label class="form-check-label" for="passthrough">Display value unaltered</label>
+            </div>
+            <div class="mb-2" id="mappingRow">
+                <label class="form-label mb-0">Map value to text</label>
+                <textarea class="form-control form-control-sm" rows="2" data-key="string_monitor_mapping" placeholder="0.0=OFF,0.1=NAV,0.2=ARM"></textarea>
+            </div>
+            <div class="row g-2 mb-2">
+                <div class="col-6">
+                    <label class="form-label mb-0">Lamp style</label>
+                    <select class="form-select form-select-sm" data-key="lamp_style">
+                        <option value="dot">Small indicator</option>
+                        <option value="fill">Whole screen lights up</option>
+                    </select>
+                </div>
+                <div class="col-6">
+                    <label class="form-label mb-0">Lamp color</label>
+                    <select class="form-select form-select-sm" data-key="lamp_color">
+                        <option value="green">Green</option>
+                        <option value="amber">Amber</option>
+                        <option value="red">Red</option>
+                        <option value="white">White</option>
+                    </select>
+                </div>
+            </div>
+            <label class="form-label mb-0">State / lamp: lit when value of</label>
+            <div class="row g-2">
+                <div class="col-4" data-src="exportscript">
+                    <input type="text" class="form-control form-control-sm" data-key="dcs_id_compare_monitor" placeholder="DCS ID" autocomplete="off">
+                </div>
+                <div class="col-4" data-src="bios">
+                    <input type="text" class="form-control form-control-sm" data-key="bios_state_control" data-type="text" placeholder="Control" autocomplete="off">
+                </div>
+                <div class="col-4">
+                    <select class="form-select form-select-sm" data-key="dcs_id_compare_condition">
+                        <option value="GREATER_THAN">&gt;</option>
+                        <option value="EQUAL_TO">==</option>
+                        <option value="LESS_THAN">&lt;</option>
+                    </select>
+                </div>
+                <div class="col-4">
+                    <input type="text" class="form-control form-control-sm" data-key="dcs_id_comparison_value" data-type="number" placeholder="0" autocomplete="off">
+                </div>
+            </div>
+        </section>
+
+        <section class="mb-2">
+            <h6 class="text-info">DCS connection (shared by all knobs and keys)</h6>
+            <div class="row g-2 mb-2">
+                <div class="col-5">
+                    <label class="form-label mb-0">IP address</label>
+                    <input type="text" class="form-control form-control-sm" id="connIp" placeholder="127.0.0.1" autocomplete="off">
+                </div>
+                <div class="col-4">
+                    <label class="form-label mb-0">Listen port</label>
+                    <input type="text" class="form-control form-control-sm" id="connRx" placeholder="1726" autocomplete="off">
+                </div>
+                <div class="col-3">
+                    <label class="form-label mb-0">Send port</label>
+                    <input type="text" class="form-control form-control-sm" id="connTx" placeholder="26027" autocomplete="off">
+                </div>
+            </div>
+            <div class="row g-2 mb-2">
+                <div class="col-5">
+                    <label class="form-label mb-0">DCS-BIOS group</label>
+                    <input type="text" class="form-control form-control-sm" id="biosGroup" placeholder="239.255.50.10" autocomplete="off">
+                </div>
+                <div class="col-4">
+                    <label class="form-label mb-0">BIOS listen port</label>
+                    <input type="text" class="form-control form-control-sm" id="biosRx" placeholder="5010" autocomplete="off">
+                </div>
+                <div class="col-3">
+                    <label class="form-label mb-0">BIOS send port</label>
+                    <input type="text" class="form-control form-control-sm" id="biosTx" placeholder="7778" autocomplete="off">
+                </div>
+            </div>
+            <div class="d-flex gap-2 mb-2">
+                <button id="applyConn" class="btn btn-sm btn-primary">Apply</button>
+                <button id="resetDcs" class="btn btn-sm btn-secondary">Resend DCS state</button>
+                <button id="showValues" class="btn btn-sm btn-secondary">Show values</button>
+            </div>
+            <div id="status" class="small text-secondary mb-1">Checking connection...</div>
+            <div id="biosStatus" class="small text-secondary mb-2">DCS-BIOS: not used yet.</div>
+            <textarea id="values" class="form-control form-control-sm" rows="6" readonly hidden></textarea>
+        </section>
+    </div>
+
+    <script src="../utils/common.js"></script>
+    <script src="../utils/action.js"></script>
+    <script src="../utils/axios.js"></script>
+    <script src="index.js"></script>
+    <script src="lookup.js"></script>
+    <script src="bios-lookup.js"></script>
+</body>
+
+<style>
+    body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        padding: 4px;
+        background-color: #2a2a2a;
+        color: #fff;
+        font-size: 13px;
+    }
+
+    .form-text {
+        color: #9aa4b5;
+        font-size: 11px;
+    }
+
+    .is-invalid {
+        border-color: #ff6b6b !important;
+    }
+
+    ::-webkit-scrollbar {
+        display: none;
+    }
+
+    summary {
+        cursor: pointer;
+    }
+
+    .lk-list {
+        max-height: 240px;
+        overflow-y: auto;
+        border: 1px solid #444;
+        border-radius: 4px;
+        background: #222;
+    }
+
+    .lk-list::-webkit-scrollbar {
+        display: block;
+        width: 8px;
+    }
+
+    .lk-list::-webkit-scrollbar-thumb {
+        background: #666;
+        border-radius: 4px;
+    }
+
+    .lk-row {
+        padding: 3px 6px;
+        border-bottom: 1px solid #383838;
+        cursor: pointer;
+    }
+
+    .lk-row:hover {
+        background: #333;
+    }
+
+    .lk-row.selected {
+        background: #1f4d7a;
+    }
+
+    .lk-hint {
+        font-weight: 600;
+    }
+
+    .lk-meta {
+        font-size: 11px;
+        color: #9aa4b5;
+    }
+</style>
+
+</html>

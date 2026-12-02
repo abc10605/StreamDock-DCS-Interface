@@ -1,0 +1,30 @@
+{
+  "Name": "DCS Interface Knob",
+  "Description": "Control DCS World cockpit dials, switches and buttons from StreamDock knobs and keys (Mirabox N4 Pro), using DCS-ExportScript or DCS-BIOS.",
+  "Category": "DCS Interface Knob",
+  "com.dcsinterface.streamdock.knob.rotary": {
+    "Name": "DCS Rotary (Increment)",
+    "Tooltip": "Rotate to step a DCS clickable value; press to send an optional button command"
+  },
+  "com.dcsinterface.streamdock.knob.push": {
+    "Name": "DCS Push (Momentary)",
+    "Tooltip": "Press the knob (or tap its screen) to send press / release values to a DCS button"
+  },
+  "com.dcsinterface.streamdock.knob.toggle": {
+    "Name": "DCS Switch (Two-state)",
+    "Tooltip": "Press the knob to flip a two-position DCS switch, based on a monitored DCS state"
+  },
+  "com.dcsinterface.streamdock.knob.keypush": {
+    "Name": "DCS Key (Momentary)",
+    "Tooltip": "Press the key to send press / release values to a DCS button; shows a label, a value and a lamp"
+  },
+  "com.dcsinterface.streamdock.knob.keyswitch": {
+    "Name": "DCS Key (Two-state Switch)",
+    "Tooltip": "Press the key to flip a two-position DCS switch, based on a monitored DCS state"
+  },
+  "com.dcsinterface.streamdock.knob.keyincrement": {
+    "Name": "DCS Key (Increment)",
+    "Tooltip": "Each press steps a DCS value up (or down) inside a range, for dials and multi-position switches"
+  },
+  "Localization": {}
+}

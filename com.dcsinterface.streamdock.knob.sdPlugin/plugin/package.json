@@ -1,0 +1,26 @@
+{
+  "name": "dcs-interface-streamdock-knob",
+  "version": "0.1.0",
+  "author": "DCS Interface Knob contributors",
+  "main": "index.js",
+  "description": "DCS Interface actions for StreamDock dials (Mirabox N4 Pro); runs as a Node.js child process",
+  "scripts": {
+    "test": "node test/run.js",
+    "build": "npx ncc build index.js -m -o ./build && npx ncc build keepalive.js -m -o ./build-keepalive && node autofile.js",
+    "bundle": "npx ncc build index.js -m -o ./build",
+    "dev": "node devfile.js",
+    "postbuild": "node package.cjs",
+    "package": "node package.cjs"
+  },
+  "license": "GPL-3.0-only",
+  "dependencies": {
+    "fengari": "^0.1.5",
+    "fs-extra": "^11.3.0",
+    "log4js": "^6.9.1",
+    "ws": "^8.14.2"
+  },
+  "devDependencies": {
+    "@vercel/ncc": "^0.38.1",
+    "fflate": "^0.8.2"
+  }
+}

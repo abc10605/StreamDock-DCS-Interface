@@ -1,0 +1,830 @@
+// Offline test: pure logic + the real plugin process against a fake StreamDock (WebSocket) and a fake
+// DCS-ExportScript (UDP). Set PLUGIN_ENTRY to test the bundled build, e.g. PLUGIN_ENTRY=build/index.js
+const { spawn } = require('node:child_process');
+const dgram = require('node:dgram');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const { WebSocketServer } = require('ws');
+const L = require('../logic');
+
+setTimeout(() => {
+    console.log('WATCHDOG: test run took longer than 60 s, aborting');
+    process.exit(2);
+}, 60000).unref();
+
+const results = [];
+const test = async (name, fn) => {
+    try {
+        await fn();
+        results.push([true, name]);
+        console.log(`PASS  ${name}`);
+    } catch (error) {
+        results.push([false, name]);
+        console.log(`FAIL  ${name}\n      ${error.stack.split('\n').slice(0, 4).join('\n      ')}`);
+    }
+};
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// ---------------------------------------------------------------------------------------------- unit tests
+const dec = (text) => L.parseDecimal(text);
+const fmt = (text) => L.formatDecimal(dec(text));
+
+async function unitTests() {
+    await test('decimal: exact addition and formatting', () => {
+        assert.equal(L.formatDecimal(L.addDecimal(dec('0.1'), dec('0.2'))), '0.3');
+        assert.equal(L.formatDecimal(L.addDecimal(dec('0.30'), dec('0.1'))), '0.4');
+        assert.equal(L.formatDecimal(L.addDecimal(dec('1'), dec('-0.25'))), '0.75');
+        assert.equal(L.formatDecimal(L.addDecimal(dec('0.1'), dec('-0.3'))), '-0.2');
+        assert.equal(fmt('2.00'), '2');
+        assert.equal(fmt('-0.5'), '-0.5');
+        assert.equal(fmt('1e-3'), '0.001');
+        assert.equal(dec('abc'), null);
+        assert.equal(dec(''), null);
+    });
+    await test('increment: clamps at both ends', () => {
+        const step = dec('0.1'), min = dec('0'), max = dec('1');
+        assert.equal(L.formatDecimal(L.applyTicks(dec('0.9'), 3, step, min, max, false)), '1');
+        assert.equal(L.formatDecimal(L.applyTicks(dec('0.1'), -3, step, min, max, false)), '0');
+    });
+    await test('increment: cycling wraps to the other end', () => {
+        const step = dec('0.1'), min = dec('0'), max = dec('0.2');
+        assert.equal(L.formatDecimal(L.applyTicks(dec('0.2'), 1, step, min, max, true)), '0');
+        assert.equal(L.formatDecimal(L.applyTicks(dec('0'), -1, step, min, max, true)), '0.2');
+        // 0.1 -> 0.2 -> wrap 0 -> 0.1 -> 0.2 -> wrap 0
+        assert.equal(L.formatDecimal(L.applyTicks(dec('0.1'), 5, step, min, max, true)), '0');
+    });
+    await test('increment: multi-tick equals repeated single ticks', () => {
+        const step = dec('0.1'), min = dec('-0.1'), max = dec('0.3');
+        let one = dec('0');
+        for (let i = 0; i < 6; i++) one = L.applyTicks(one, 1, step, min, max, true);
+        assert.equal(L.formatDecimal(one), L.formatDecimal(L.applyTicks(dec('0'), 6, step, min, max, true)));
+    });
+    await test('lamp comparison', () => {
+        assert.equal(L.evaluateLamp('1', 'GREATER_THAN', '0'), 1);
+        assert.equal(L.evaluateLamp('0.0', 'GREATER_THAN', '0'), 0);
+        assert.equal(L.evaluateLamp('0.10', 'EQUAL_TO', '0.1'), 1);
+        assert.equal(L.evaluateLamp('-1', 'LESS_THAN', '0'), 1);
+        assert.equal(L.evaluateLamp(undefined, 'GREATER_THAN', '0'), 0);
+    });
+    await test('mapping matches numerically and by text', () => {
+        const map = L.parseMapping('0.0=OFF,0.1=ON,AUTO=A');
+        assert.equal(L.mapValue(map, '0.10'), 'ON');
+        assert.equal(L.mapValue(map, '0'), 'OFF');
+        assert.equal(L.mapValue(map, 'AUTO'), 'A');
+        assert.equal(L.mapValue(map, '9'), '');
+    });
+    await test('ExportScript packet parsing', () => {
+        assert.deepEqual(L.parseExportPacket('header*761=1:765=2.00:2026=TEXT_STR:2027=4\n'),
+            [['761', '1'], ['765', '2.00'], ['2026', 'TEXT_STR'], ['2027', '4']]);
+        assert.deepEqual(L.parseExportPacket('no header here'), []);
+    });
+}
+
+// ------------------------------------------------------------------------------------------- lookup tests
+
+// A fake DCS install whose path has "(x86)" and "-" (both are Lua pattern characters).
+function makeFakeDcs() {
+    const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dcsfake-')), 'Eagle (x86)', 'DCS-World');
+    const write = (rel, text) => {
+        const file = path.join(root, 'Mods', 'aircraft', rel);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, text);
+    };
+    write('TESTJET/Cockpit/devices.lua', 'devices = {}\ndevices["ENGINE"] = 1\ndevices["LIGHTS"] = 2\n');
+    write('TESTJET/Cockpit/clickabledata.lua', `
+dofile(LockOn_Options.script_path.."devices.lua")
+local gettext = require("i_18n")
+_ = gettext.translate
+elements = {}
+elements["PNT_LIGHT"] = { class = {class_type.TUMB, class_type.TUMB}, hint = _("Panel Light"), device = devices.LIGHTS,
+    action = {3010, 3010}, arg = {100, 100}, arg_value = {-0.125, 0.125}, arg_lim = {{0, 1}, {0, 1}}, crew_member_access = {0, 1} }
+elements["PNT_BTN"] = { class = {class_type.BTN}, hint = _("Fire\\tTest"), device = devices.ENGINE,
+    action = {3020}, arg = {101}, arg_value = {1}, arg_lim = {{0, 1}} }
+for i = 1, 400 do
+    elements["PNT_BULK_" .. i] = { class = {class_type.BTN}, hint = "Bulk " .. i, device = devices.ENGINE,
+        action = {4000 + i}, arg = {500 + i}, arg_value = {1.0}, arg_lim = {{0.0, 1.0}} }
+end
+`);
+    write('NOELEMENTS/Cockpit/clickabledata.lua', 'x = 1\n');
+    // Heatblur style: paths.lua uses a DCS-provided function and clickabledata branches on the variant name.
+    for (const folder of ['F14', 'F14BU']) {
+        write(`${folder}/Cockpit/paths.lua`, 'local base = get_sim_plugin_path("F-14B by Heatblur Simulations")\nbase_script_path = base .. "/Cockpit/"\n');
+        write(`${folder}/Cockpit/clickabledata.lua`, `
+dofile(LockOn_Options.script_path.."paths.lua")
+dofile(base_script_path.."devices.lua")
+submodel = get_aircraft_type()
+elements = {}
+local function btn(arg) return { class = {class_type.BTN}, hint = "x" .. arg, device = devices.ENGINE, action = {3000 + arg}, arg = {arg}, arg_value = {1}, arg_lim = {{0, 1}} } end
+if submodel == "F-14A-135-GR" then elements["A_ONLY"] = btn(1) end
+if submodel == "F-14BU" then elements["BU_ONLY"] = btn(2) end
+elements["COMMON"] = btn(3)
+`);
+    }
+    write('F14/Cockpit/devices.lua', 'devices = {}\ndevices["ENGINE"] = 1\n');
+    return root;
+}
+
+async function lookupTests() {
+    const L2 = require('../lookup');
+    const dcsRoot = makeFakeDcs();
+    const modules = L2.listModules(dcsRoot);
+    const byId = (id) => modules.find((m) => m.id === id);
+    const elementsOf = (id) => L2.extractRows(dcsRoot, byId(id)).map((r) => r[3]).sort();
+
+    await test('lookup: lists only modules with clickabledata and expands F-14 variants', () => {
+        assert.deepEqual(modules.map((m) => m.id).sort(), ['F14#F-14A-135-GR', 'F14#F-14B', 'F14BU#F-14BU', 'NOELEMENTS', 'TESTJET']);
+        assert.equal(L2.listModules('Z:\\does\\not\\exist').length, 0);
+        assert.equal(L2.isDcsPath(dcsRoot), true);
+    });
+    await test('lookup: extracts rows (device names, normalised numbers, crew, tab-safe hints)', () => {
+        const rows = L2.extractRows(dcsRoot, byId('TESTJET'));
+        assert.equal(rows.length, 403);
+        const light = rows.filter((r) => r[3] === 'PNT_LIGHT');
+        assert.deepEqual(light, [
+            ['LIGHTS', '2', '3010', 'PNT_LIGHT', 'TUMB', '100', '-0.125', '0', '1', 'Panel Light', '0+1'],
+            ['LIGHTS', '2', '3010', 'PNT_LIGHT', 'TUMB', '100', '0.125', '0', '1', 'Panel Light', '0+1']
+        ]);
+        assert.deepEqual(rows.find((r) => r[3] === 'PNT_BTN'),
+            ['ENGINE', '1', '3020', 'PNT_BTN', 'BTN', '101', '1', '0', '1', 'Fire Test', '']);
+        assert.equal(rows.find((r) => r[3] === 'PNT_BULK_7')[6], '1', 'Lua 5.3 "1.0" is shown as 1');
+    });
+    await test('lookup: F-14 style paths.lua and variant names resolve per variant', () => {
+        assert.deepEqual(elementsOf('F14#F-14B'), ['COMMON']);
+        assert.deepEqual(elementsOf('F14#F-14A-135-GR'), ['A_ONLY', 'COMMON']);
+        assert.deepEqual(elementsOf('F14BU#F-14BU'), ['BU_ONLY', 'COMMON']);
+    });
+    await test('lookup: a module without an elements table gives a readable error', () => {
+        assert.throws(() => L2.extractRows(dcsRoot, byId('NOELEMENTS')), /no clickable cockpit data/);
+    });
+    await test('lookup: live aircraft name selects the matching module', () => {
+        assert.equal(L2.matchLiveModule(modules, 'F-14B').id, 'F14#F-14B');
+        assert.equal(L2.matchLiveModule(modules, 'F-14A-135-GR').id, 'F14#F-14A-135-GR');
+        assert.equal(L2.matchLiveModule(modules, 'TESTJET_v2').id, 'TESTJET');
+        assert.equal(L2.matchLiveModule(modules, 'Unknown'), null);
+        assert.equal(L2.matchLiveModule(modules, ''), null);
+    });
+    return dcsRoot;
+}
+
+// --------------------------------------------------------------------------------------------- BIOS tests
+
+const BIOS_PORTS = { rx: 35010, tx: 37778 };
+const BIOS_GROUP = '239.255.50.10';
+
+function makeFakeBiosDocs() {
+    const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'biosdocs-')), 'json');
+    fs.mkdirSync(dir, { recursive: true });
+    const out = (address, mask, shift, max) => ({ address, mask, shift_by: shift, max_value: max, suffix: '', type: 'integer', description: '' });
+    const control = (identifier, type, description, inputs, outputs, extra = {}) =>
+        [identifier, { category: 'Panel', control_type: type, description, identifier, inputs, outputs, ...extra }];
+    const controls = Object.fromEntries([
+        control('KNOB_SEL', 'selector', 'Selector knob',
+            [{ interface: 'fixed_step', description: 'step' }, { interface: 'set_state', max_value: 8, description: 'set' }],
+            [out(100, 3840, 8, 8)], { positions: ['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8'] }),
+        control('DIAL_VAR', 'analog_dial', 'Variable dial',
+            [{ interface: 'variable_step', suggested_step: 3200, max_value: 65535, description: 'vs' }], [out(104, 65535, 0, 65535)]),
+        control('BTN_SET', 'push_button', 'Push button', [{ interface: 'set_state', max_value: 1, description: 'set' }], [out(102, 1, 0, 1)]),
+        control('LED_STATE', 'led', 'State lamp', [], [out(102, 2, 1, 1)]),
+        control('SW_TOGGLE', 'toggle_switch', 'Toggle switch',
+            [{ interface: 'action', argument: 'TOGGLE', description: 'toggle' }], [out(106, 4, 2, 1)]),
+        control('DISP', 'display', 'Text display', [], [{ address: 110, max_length: 4, suffix: '', type: 'string', description: '' }])
+    ]);
+    fs.writeFileSync(path.join(dir, 'F-TEST.json'), JSON.stringify({ Panel: controls }));
+    fs.writeFileSync(path.join(dir, 'CommonData.json'), JSON.stringify({ Common: {} }));
+    fs.writeFileSync(path.join(dir, 'AircraftAliases.json'), JSON.stringify({ 'F-TEST': ['CommonData', 'F-TEST'], 'F-TEST-BU': ['CommonData', 'F-TEST'] }));
+    return dir;
+}
+
+// Classic DCS-BIOS frame: sync, blocks of (address, byte count, data), end-of-frame block at 0xfffe.
+const biosBlock = (address, data) => Buffer.concat([Buffer.from([address & 255, address >> 8, data.length & 255, data.length >> 8]), data]);
+const biosWord = (value) => Buffer.from([value & 255, value >> 8]);
+function biosFrame({ aircraft = 'F-TEST', knob = 0, state = 0, dial = 0, text = null, pad = 0 }) {
+    const name = Buffer.alloc(24);
+    name.write(aircraft);
+    return Buffer.concat([Buffer.from([0x55, 0x55, 0x55, 0x55]), biosBlock(0, name), biosBlock(100, biosWord(knob << 8)),
+        biosBlock(102, biosWord(state)), biosBlock(104, biosWord(dial)),
+        ...(text ? [biosBlock(110, Buffer.from(text.padEnd(4, '\0'), 'latin1'))] : []),
+        ...(pad ? [biosBlock(0x3000, Buffer.alloc(pad))] : []), biosBlock(0xfffe, biosWord(1))]);
+}
+
+async function biosTests() {
+    const { BiosStream } = require('../bios');
+    const docs = require('../bios-docs');
+    const docDir = makeFakeBiosDocs();
+
+    await test('bios stream: datagrams larger than 1024 bytes and arbitrary splits are decoded', () => {
+        const stream = biosFrame({ knob: 3, dial: 777, text: 'AB12', pad: 1400 });
+        assert.ok(stream.length > 1460 - 100);
+        const whole = new BiosStream();
+        assert.equal(whole.push(stream), true);
+        assert.equal(whole.aircraft, 'F-TEST');
+        assert.equal(whole.readInteger(100, 3840, 8), 3);
+        assert.equal(whole.readInteger(104, 65535, 0), 777);
+        assert.equal(whole.readString(110, 4), 'AB12');
+        assert.equal(whole.frames, 1);
+        const split = new BiosStream();
+        for (let at = 0; at < stream.length; at += 333) split.push(stream.subarray(at, at + 333));
+        assert.equal(split.readInteger(100, 3840, 8), 3);
+        assert.equal(split.readString(110, 4), 'AB12');
+        assert.equal(split.push(stream), false, 'identical data reports no change');
+    });
+    await test('bios stream: a new aircraft clears earlier values; unknown words read as undefined', () => {
+        const s = new BiosStream();
+        s.push(biosFrame({ knob: 5 }));
+        assert.equal(s.readInteger(100, 3840, 8), 5);
+        s.push(Buffer.concat([Buffer.from([0x55, 0x55, 0x55, 0x55]), biosBlock(0, Buffer.from('OTHER'.padEnd(24, '\0'))), biosBlock(0xfffe, biosWord(2))]));
+        assert.equal(s.aircraft, 'OTHER');
+        assert.equal(s.readInteger(100, 3840, 8), undefined);
+        assert.equal(s.readString(110, 4), undefined);
+    });
+    await test('bios docs: modules, aircraft aliases and control lookup', () => {
+        assert.equal(docs.isDocDir(docDir), true);
+        assert.deepEqual(docs.listModules(docDir), ['F-TEST']);
+        assert.equal(docs.matchAircraft(docDir, 'F-TEST-BU'), 'F-TEST');
+        assert.equal(docs.matchAircraft(docDir, 'nothing'), '');
+        const knob = docs.getControl(docDir, 'F-TEST', 'KNOB_SEL');
+        assert.deepEqual(knob.outputs[0], { type: 'integer', address: 100, mask: 3840, shift: 8, max: 8, maxLength: undefined });
+        assert.equal(knob.positions[3], 'P3');
+        assert.equal(docs.getControl(docDir, 'F-TEST', 'MISSING'), null);
+        const rows = docs.lookupRows(docDir, 'F-TEST');
+        assert.equal(rows.length, 6);
+        assert.deepEqual(rows.find((r) => r[0] === 'DIAL_VAR')[4], [['variable_step', 65535, '', 3200]]);
+    });
+    return docDir;
+}
+
+// ----------------------------------------------------------------------------------------- integration tests
+const ACTION = (name) => `com.dcsinterface.streamdock.knob.${name}`;
+const PORTS = { rx: 36725, tx: 36027, busy: 36999 };
+const CONNECTION = { ip: '127.0.0.1', rxPort: PORTS.rx, txPort: PORTS.tx };
+
+const svgOf = (image) => decodeURIComponent(image.slice(image.indexOf(',') + 1));
+
+async function integrationTests(dcsRoot, biosDocDir) {
+    const entry = path.resolve(__dirname, '..', process.env.PLUGIN_ENTRY || 'index.js');
+    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dcsknob-'));
+
+    const received = []; // plugin -> StreamDock
+    let socket = null;
+    const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' });
+    await new Promise((resolve) => wss.on('listening', resolve));
+    wss.on('connection', (ws) => {
+        socket = ws;
+        ws.on('message', (raw) => {
+            const message = JSON.parse(raw.toString());
+            if (message.event === 'getGlobalSettings') {
+                ws.send(JSON.stringify({ event: 'didReceiveGlobalSettings', payload: { settings: { connection: CONNECTION } } }));
+            }
+            received.push(message);
+        });
+    });
+
+    const commands = []; // what the fake DCS-ExportScript receives
+    const fakeDcs = dgram.createSocket('udp4');
+    fakeDcs.on('message', (buffer) => commands.push(buffer.toString()));
+    await new Promise((resolve) => fakeDcs.bind(PORTS.tx, '127.0.0.1', resolve));
+    const sendState = (text) => fakeDcs.send(Buffer.from(text), PORTS.rx, '127.0.0.1');
+
+    const biosCommands = []; // what DCS-BIOS (UDP 7778 in the real world) receives
+    const fakeBios = dgram.createSocket('udp4');
+    fakeBios.on('message', (buffer) => biosCommands.push(buffer.toString()));
+    await new Promise((resolve) => fakeBios.bind(BIOS_PORTS.tx, '127.0.0.1', resolve));
+    const biosTx = dgram.createSocket('udp4');
+    const sendBios = (buffer) => new Promise((resolve) => biosTx.send(buffer, BIOS_PORTS.rx, BIOS_GROUP, resolve));
+
+    const stderr = [];
+    const child = spawn(process.execPath, [entry, '-port', String(wss.address().port), '-pluginUUID', 'TESTUUID',
+        '-registerEvent', 'registerPlugin', '-info', JSON.stringify({ application: { language: 'en' } })],
+        { cwd: workDir, stdio: ['ignore', 'ignore', 'pipe'] });
+    child.stderr.on('data', (chunk) => stderr.push(chunk.toString()));
+
+    const waitFor = async (predicate, what, timeout = 3000) => {
+        const start = Date.now();
+        for (;;) {
+            const value = predicate();
+            if (value) return value;
+            if (Date.now() - start > timeout) throw new Error(`timeout waiting for ${what}`);
+            await sleep(15);
+        }
+    };
+    const emit = (event, name, context, payload = {}) =>
+        socket.send(JSON.stringify({ event, action: ACTION(name), context, device: 'DEV', payload }));
+    const appear = (name, context, settings) => emit('willAppear', name, context,
+        { settings, controller: 'Knob', width: 176, height: 112, coordinates: { column: 0, row: 0 } });
+    const images = (context) => received.filter((m) => m.event === 'setImage' && m.context === context);
+    const lastSvg = (context) => svgOf(images(context).at(-1).payload.image);
+    const alerts = (context) => received.filter((m) => m.event === 'showAlert' && m.context === context).length;
+    const cmdIndex = () => commands.length;
+    const nextCommands = (from, count) => waitFor(() => commands.length >= from + count && commands.slice(from, from + count),
+        `${count} DCS command(s) after #${from}, have: ${JSON.stringify(commands.slice(from))}`);
+
+    try {
+        await waitFor(() => socket, 'plugin to connect');
+        socket.send(JSON.stringify({ event: 'didReceiveGlobalSettings', payload: { settings: { connection: CONNECTION } } }));
+
+        const rotary = {
+            device_id: '25', button_id: '3001', dcs_id_increment_monitor: '400',
+            increment_value: '0.1', increment_min: '0', increment_max: '1', label: 'HDG',
+            push_enabled: true, push_device_id: '25', push_button_id: '3002'
+        };
+
+        await test('registers and draws the knob screen on willAppear', async () => {
+            appear('rotary', 'R1', rotary);
+            await waitFor(() => images('R1').length, 'first setImage');
+            const svg = lastSvg('R1');
+            assert.match(svg, /<svg[^>]*width="176"[^>]*height="112"/);
+            assert.match(svg, />HDG</);
+            assert.match(svg, />0</);
+            assert.ok(!svg.includes('#'), 'SVG must not use # colours');
+            assert.ok(!/<(style|filter|mask|clipPath)/.test(svg), 'only SVG Tiny 1.2 elements');
+        });
+
+        await test('asks ExportScript to resend state ("R") after binding', async () => {
+            await waitFor(() => commands.includes('R'), 'R command');
+        });
+
+        await test('shows the DCS value and range bar from an ExportScript packet', async () => {
+            sendState('Header*400=0.3:999=7');
+            await waitFor(() => lastSvg('R1').includes('>0.3<'), 'image with 0.3');
+            assert.match(lastSvg('R1'), /<rect x="[\d.]+" y="[\d.]+" width="[\d.]+" height="[\d.]+" rx="[\d.]+" fill="rgb\(90,165,255\)"/);
+        });
+
+        await test('dialRotate +1 sends C<dev>,<btn>,<value> using the DCS value', async () => {
+            const from = cmdIndex();
+            emit('dialRotate', 'rotary', 'R1', { ticks: 1, pressed: false, settings: rotary });
+            assert.deepEqual(await nextCommands(from, 1), ['C25,3001,0.4']);
+        });
+
+        await test('fast consecutive ticks do not reuse the stale DCS value', async () => {
+            const from = cmdIndex();
+            emit('dialRotate', 'rotary', 'R1', { ticks: 1 });
+            emit('dialRotate', 'rotary', 'R1', { ticks: 1 });
+            assert.deepEqual(await nextCommands(from, 2), ['C25,3001,0.5', 'C25,3001,0.6']);
+        });
+
+        await test('multi-tick rotation is clamped to the range max', async () => {
+            await sleep(750);
+            sendState('H*400=0.9');
+            await sleep(100);
+            const from = cmdIndex();
+            emit('dialRotate', 'rotary', 'R1', { ticks: 3 });
+            assert.deepEqual(await nextCommands(from, 1), ['C25,3001,1']);
+        });
+
+        await test('negative ticks decrease the value', async () => {
+            await sleep(750);
+            sendState('H*400=0.5');
+            await sleep(100);
+            const from = cmdIndex();
+            emit('dialRotate', 'rotary', 'R1', { ticks: -2 });
+            assert.deepEqual(await nextCommands(from, 1), ['C25,3001,0.3']);
+        });
+
+        await test('cycling wraps past the max (settings change via didReceiveSettings)', async () => {
+            const cycling = { ...rotary, increment_cycle_allowed_check: true };
+            emit('didReceiveSettings', 'rotary', 'R1', { settings: cycling, controller: 'Knob', width: 176, height: 112 });
+            await sleep(750);
+            sendState('H*400=1');
+            await sleep(100);
+            const from = cmdIndex();
+            emit('dialRotate', 'rotary', 'R1', { ticks: 1 });
+            assert.deepEqual(await nextCommands(from, 1), ['C25,3001,0']);
+        });
+
+        await test('invert_direction flips the rotation', async () => {
+            const inverted = { ...rotary, invert_direction: true };
+            emit('didReceiveSettings', 'rotary', 'R1', { settings: inverted, controller: 'Knob', width: 176, height: 112 });
+            await sleep(750);
+            sendState('H*400=0.5');
+            await sleep(100);
+            const from = cmdIndex();
+            emit('dialRotate', 'rotary', 'R1', { ticks: 1 });
+            assert.deepEqual(await nextCommands(from, 1), ['C25,3001,0.4']);
+            emit('didReceiveSettings', 'rotary', 'R1', { settings: rotary, controller: 'Knob', width: 176, height: 112 });
+        });
+
+        await test('rotary push: dialDown/dialUp send press and release values', async () => {
+            const from = cmdIndex();
+            emit('dialDown', 'rotary', 'R1', { controller: 'Knob' });
+            emit('dialUp', 'rotary', 'R1', { controller: 'Knob' });
+            assert.deepEqual(await nextCommands(from, 2), ['C25,3002,1', 'C25,3002,0']);
+        });
+
+        await test('rotation without a configured command raises showAlert instead of sending', async () => {
+            appear('rotary', 'R2', { increment_value: '0.1', increment_min: '0', increment_max: '1' });
+            await waitFor(() => images('R2').length, 'R2 image');
+            assert.match(lastSvg('R2'), />SETUP</);
+            const from = cmdIndex();
+            emit('dialRotate', 'rotary', 'R2', { ticks: 1 });
+            await waitFor(() => alerts('R2') === 1, 'showAlert');
+            await sleep(100);
+            assert.equal(commands.length, from);
+        });
+
+        await test('push action: press/release and touchTap pulse', async () => {
+            const push = { device_id: '12', button_id: '3280', press_value: '1', release_value: '0', label: 'MC' };
+            appear('push', 'P1', push);
+            await waitFor(() => images('P1').length, 'P1 image');
+            assert.match(lastSvg('P1'), />MC</);
+            let from = cmdIndex();
+            emit('dialDown', 'push', 'P1', { controller: 'Knob' });
+            emit('dialUp', 'push', 'P1', { controller: 'Knob' });
+            assert.deepEqual(await nextCommands(from, 2), ['C12,3280,1', 'C12,3280,0']);
+            from = cmdIndex();
+            emit('touchTap', 'push', 'P1', { controller: 'Knob', tapPos: [10, 10], hold: false });
+            assert.deepEqual(await nextCommands(from, 2), ['C12,3280,1', 'C12,3280,0']);
+        });
+
+        await test('push action ignores touchTap from Card controllers and rotation', async () => {
+            const from = cmdIndex();
+            emit('touchTap', 'push', 'P1', { controller: 'Card' });
+            emit('dialRotate', 'push', 'P1', { ticks: 2 });
+            await sleep(250);
+            assert.equal(commands.length, from);
+        });
+
+        await test('release can be disabled', async () => {
+            const push = { device_id: '12', button_id: '3280', press_value: '1', release_value: '0', disable_release_check: true };
+            emit('didReceiveSettings', 'push', 'P1', { settings: push, controller: 'Knob', width: 176, height: 112 });
+            const from = cmdIndex();
+            emit('dialDown', 'push', 'P1', { controller: 'Knob' });
+            emit('dialUp', 'push', 'P1', { controller: 'Knob' });
+            await sleep(250);
+            assert.deepEqual(commands.slice(from), ['C12,3280,1']);
+        });
+
+        await test('toggle: sends the value for the current monitored state', async () => {
+            const toggle = {
+                device_id: '30', button_id: '3100', send_when_first_state_value: '1', send_when_second_state_value: '-1',
+                dcs_id_compare_monitor: '500', label: 'GEAR'
+            };
+            appear('toggle', 'T1', toggle);
+            await waitFor(() => images('T1').length, 'T1 image');
+            sendState('H*500=0');
+            await sleep(120);
+            let from = cmdIndex();
+            emit('dialUp', 'toggle', 'T1', { controller: 'Knob' });
+            assert.deepEqual(await nextCommands(from, 1), ['C30,3100,1']);
+            sendState('H*500=1');
+            await waitFor(() => lastSvg('T1').includes('rgb(70,230,130)'), 'lit lamp');
+            from = cmdIndex();
+            emit('dialUp', 'toggle', 'T1', { controller: 'Knob' });
+            assert.deepEqual(await nextCommands(from, 1), ['C30,3100,-1']);
+        });
+
+        await test('toggle without a state DCS ID warns on screen', async () => {
+            appear('toggle', 'T2', { device_id: '30', button_id: '3100' });
+            await waitFor(() => images('T2').length, 'T2 image');
+            assert.match(lastSvg('T2'), />SET STATE ID</);
+        });
+
+        await test('value mapping replaces numeric values with text', async () => {
+            const mapped = {
+                ...rotary, dcs_id_string_monitor: '600', string_monitor_passthrough_check: false,
+                string_monitor_mapping: '0.0=OFF,0.1=ON'
+            };
+            emit('didReceiveSettings', 'rotary', 'R1', { settings: mapped, controller: 'Knob', width: 176, height: 112 });
+            sendState('H*600=0.10');
+            await waitFor(() => lastSvg('R1').includes('>ON<'), 'mapped text');
+            sendState('H*600=0.0');
+            await waitFor(() => lastSvg('R1').includes('>OFF<'), 'mapped text OFF');
+            emit('didReceiveSettings', 'rotary', 'R1', { settings: rotary, controller: 'Knob', width: 176, height: 112 });
+        });
+
+        await test('SVG escapes XML in labels', async () => {
+            appear('push', 'P2', { device_id: '1', button_id: '2', label: 'A&B <x>' });
+            await waitFor(() => images('P2').length, 'P2 image');
+            assert.match(lastSvg('P2'), />A&amp;B &lt;x&gt;</);
+        });
+
+        await test('redraw is skipped when nothing visible changed', async () => {
+            await sleep(200);
+            const before = images('R1').length;
+            sendState('H*12345=1');
+            await sleep(250);
+            assert.equal(images('R1').length, before);
+        });
+
+        await test('Property Inspector: status and values replies', async () => {
+            const infoFrom = received.length;
+            emit('sendToPlugin', 'rotary', 'R1', { cmd: 'status' });
+            const status = await waitFor(() => received.slice(infoFrom).find((m) => m.event === 'sendToPropertyInspector'
+                && m.payload.event === 'status'), 'status reply');
+            assert.equal(status.context, 'R1');
+            assert.equal(status.payload.status.state, 'listening');
+            assert.equal(status.payload.status.rxPort, PORTS.rx);
+            assert.ok(status.payload.status.packets > 0);
+            emit('sendToPlugin', 'rotary', 'R1', { cmd: 'values' });
+            const values = await waitFor(() => received.slice(infoFrom).find((m) => m.event === 'sendToPropertyInspector'
+                && m.payload.event === 'values'), 'values reply');
+            assert.match(values.payload.text, /^400=/m);
+        });
+
+        await test('Property Inspector: ID Lookup init, chunked data, errors and persisted choice', async () => {
+            const from = received.length;
+            const replies = (name) => received.slice(from).filter((m) => m.event === 'sendToPropertyInspector' && m.payload.event === name);
+            emit('sendToPlugin', 'rotary', 'R1', { cmd: 'lookupPath', path: dcsRoot });
+            const modulesReply = (await waitFor(() => replies('lookupModules')[0], 'lookupModules')).payload;
+            assert.equal(modulesReply.valid, true);
+            assert.ok(modulesReply.modules.some((m) => m.id === 'TESTJET'));
+            emit('sendToPlugin', 'rotary', 'R1', { cmd: 'lookupPath', path: 'Z:\\nope' });
+            await waitFor(() => replies('lookupModules').length === 2, 'second lookupModules');
+            assert.equal(replies('lookupModules')[1].payload.valid, false);
+
+            emit('sendToPlugin', 'rotary', 'R1', { cmd: 'lookupData', path: dcsRoot, moduleId: 'TESTJET' });
+            await waitFor(() => replies('lookupData').reduce((n, m) => n + m.payload.rows.length, 0) >= 403, 'all chunks');
+            const chunks = replies('lookupData').map((m) => m.payload);
+            assert.ok(chunks.length >= 3, 'rows are sent in chunks');
+            assert.equal(chunks[0].offset, 0);
+            assert.equal(chunks[0].total, 403);
+            assert.ok(chunks.every((c) => c.rows.length <= 150));
+            assert.ok(received.slice(from).some((m) => m.event === 'setGlobalSettings'
+                && m.payload.lookup?.dcsPath === dcsRoot && m.payload.lookup.module === 'TESTJET'), 'saves path and module');
+
+            emit('sendToPlugin', 'rotary', 'R1', { cmd: 'lookupData', path: dcsRoot, moduleId: 'NOELEMENTS' });
+            const error = (await waitFor(() => replies('lookupError')[0], 'lookupError')).payload;
+            assert.match(error.message, /no clickable cockpit data/);
+            assert.ok(!/\[string/.test(error.message), 'Lua chunk prefix is stripped');
+
+            emit('sendToPlugin', 'rotary', 'R1', { cmd: 'lookupInit' });
+            const init = (await waitFor(() => replies('lookupInit')[0], 'lookupInit')).payload;
+            assert.ok(Array.isArray(init.modules));
+            assert.equal(typeof init.dcsPath, 'string');
+        });
+
+        await test('DCS-BIOS: large stream datagrams drive the screen; rotary / push / toggle send BIOS commands', async () => {
+            const infoFrom = received.length;
+            emit('sendToPlugin', 'rotary', 'R1', { cmd: 'biosPath', path: biosDocDir });
+            emit('sendToPlugin', 'rotary', 'R1', {
+                cmd: 'setConnection', connection: CONNECTION,
+                bios: { host: '127.0.0.1', group: BIOS_GROUP, rxPort: BIOS_PORTS.rx, txPort: BIOS_PORTS.tx }
+            });
+            const biosStatus = async () => {
+                const from = received.length;
+                emit('sendToPlugin', 'rotary', 'R1', { cmd: 'status' });
+                return (await waitFor(() => received.slice(from).find((m) => m.event === 'sendToPropertyInspector'
+                    && m.payload.event === 'status'), 'status')).payload.bios;
+            };
+            let listening = false;
+            for (let i = 0; i < 40 && !listening; i++) { listening = (await biosStatus()).state === 'listening'; if (!listening) await sleep(100); }
+            assert.equal(listening, true, 'bios link is listening');
+
+            const base = { source: 'bios', bios_module: 'F-TEST' };
+            appear('rotary', 'BR1', { ...base, bios_control: 'KNOB_SEL', label: 'SEL', push_enabled: true, bios_push_control: 'BTN_SET' });
+            appear('rotary', 'BR2', { ...base, bios_control: 'DIAL_VAR' });
+            appear('rotary', 'BR3', { ...base, bios_control: 'NO_SUCH_CONTROL' });
+            appear('push', 'BP1', { ...base, bios_control: 'BTN_SET', bios_value_control: 'DISP', label: 'MSG' });
+            appear('toggle', 'BT1', { ...base, bios_control: 'BTN_SET', bios_state_control: 'LED_STATE', bios_first_arg: '1', bios_second_arg: '0' });
+            await waitFor(() => ['BR1', 'BR2', 'BR3', 'BP1', 'BT1'].every((c) => images(c).length), 'initial BIOS images');
+            assert.match(lastSvg('BR3'), />SETUP</);
+
+            const frame = biosFrame({ knob: 3, state: 0, dial: 32768, text: 'AB12', pad: 1300 });
+            assert.ok(frame.length > 1024, `frame is ${frame.length} B`);
+            await sendBios(frame);
+            await waitFor(() => lastSvg('BR1').includes('>P3<'), 'selector position label');
+            await waitFor(() => lastSvg('BR2').includes('>32768<'), 'dial value');
+            await waitFor(() => lastSvg('BP1').includes('>AB12<'), 'string display');
+            assert.match(lastSvg('BR1'), /<rect x="[\d.]+" y="[\d.]+" width="[\d.]+" height="[\d.]+" rx="[\d.]+" fill="rgb\(90,165,255\)"/);
+
+            let from = biosCommands.length;
+            emit('dialRotate', 'rotary', 'BR1', { ticks: 2 });
+            await waitFor(() => biosCommands.length > from, 'fixed_step command');
+            assert.deepEqual(biosCommands.slice(from), ['KNOB_SEL INC\nKNOB_SEL INC\n']);
+            await waitFor(() => lastSvg('BR1').includes('>P5<'), 'optimistic position after rotation');
+
+            from = biosCommands.length;
+            emit('dialRotate', 'rotary', 'BR2', { ticks: -2 });
+            await waitFor(() => biosCommands.length > from, 'variable_step command');
+            assert.deepEqual(biosCommands.slice(from), ['DIAL_VAR -6400\n']);
+
+            emit('didReceiveSettings', 'rotary', 'BR1', { settings: { ...base, bios_control: 'KNOB_SEL', label: 'SEL', increment_cycle_allowed_check: true },
+                controller: 'Knob', width: 176, height: 112 });
+            await sleep(750);
+            await sendBios(biosFrame({ knob: 8 }));
+            await sleep(150);
+            from = biosCommands.length;
+            emit('dialRotate', 'rotary', 'BR1', { ticks: 1 });
+            await waitFor(() => biosCommands.length > from, 'set_state command with cycling');
+            assert.deepEqual(biosCommands.slice(from), ['KNOB_SEL 0\n']);
+
+            emit('didReceiveSettings', 'rotary', 'BR1', { settings: { ...base, bios_control: 'KNOB_SEL', label: 'SEL', push_enabled: true, bios_push_control: 'BTN_SET' },
+                controller: 'Knob', width: 176, height: 112 });
+            from = biosCommands.length;
+            emit('dialDown', 'rotary', 'BR1', { controller: 'Knob' });
+            emit('dialUp', 'rotary', 'BR1', { controller: 'Knob' });
+            await waitFor(() => biosCommands.length >= from + 2, 'rotary push');
+            assert.deepEqual(biosCommands.slice(from, from + 2), ['BTN_SET 1\n', 'BTN_SET 0\n']);
+
+            from = biosCommands.length;
+            emit('touchTap', 'push', 'BP1', { controller: 'Knob' });
+            await waitFor(() => biosCommands.length >= from + 2, 'touchTap pulse');
+            assert.deepEqual(biosCommands.slice(from, from + 2), ['BTN_SET 1\n', 'BTN_SET 0\n']);
+
+            const alertsBefore = alerts('BR3');
+            from = biosCommands.length;
+            emit('dialRotate', 'rotary', 'BR3', { ticks: 1 });
+            await waitFor(() => alerts('BR3') === alertsBefore + 1, 'alert for unknown control');
+            assert.equal(biosCommands.length, from);
+
+            await sendBios(biosFrame({ knob: 0, state: 0 }));
+            await sleep(200);
+            from = biosCommands.length;
+            emit('dialUp', 'toggle', 'BT1', { controller: 'Knob' });
+            await waitFor(() => biosCommands.length > from, 'toggle first value');
+            assert.deepEqual(biosCommands.slice(from), ['BTN_SET 1\n']);
+            await sendBios(biosFrame({ knob: 0, state: 2 }));
+            await waitFor(() => lastSvg('BT1').includes('rgb(70,230,130)'), 'lit state lamp');
+            from = biosCommands.length;
+            emit('dialUp', 'toggle', 'BT1', { controller: 'Knob' });
+            await waitFor(() => biosCommands.length > from, 'toggle second value');
+            assert.deepEqual(biosCommands.slice(from), ['BTN_SET 0\n']);
+
+            const status = await biosStatus();
+            assert.equal(status.aircraft, 'F-TEST');
+            assert.ok(status.largestPacket > 1024, `largest packet ${status.largestPacket} B was processed`);
+            assert.ok(status.packets >= 4 && status.frames >= 4);
+            assert.ok(received.slice(infoFrom).some((m) => m.event === 'setGlobalSettings' && m.payload.bios?.rxPort === BIOS_PORTS.rx));
+        });
+
+        await test('Property Inspector: DCS-BIOS lookup init picks the module of the aircraft in the stream', async () => {
+            const from = received.length;
+            const replies = (name) => received.slice(from).filter((m) => m.event === 'sendToPropertyInspector' && m.payload.event === name);
+            emit('sendToPlugin', 'rotary', 'R1', { cmd: 'biosInit' });
+            const init = (await waitFor(() => replies('biosInit')[0], 'biosInit')).payload;
+            assert.equal(init.valid, true);
+            assert.equal(init.docDir, biosDocDir);
+            assert.deepEqual(init.modules, ['F-TEST']);
+            assert.equal(init.selected, 'F-TEST');
+            assert.equal(init.aircraft, 'F-TEST');
+            emit('sendToPlugin', 'rotary', 'R1', { cmd: 'biosData', path: biosDocDir, module: 'F-TEST' });
+            const chunk = (await waitFor(() => replies('biosData')[0], 'biosData')).payload;
+            assert.equal(chunk.total, 6);
+            assert.equal(chunk.rows.find((r) => r[0] === 'KNOB_SEL')[6][3], 'P3');
+            emit('sendToPlugin', 'rotary', 'R1', { cmd: 'biosData', path: biosDocDir, module: 'NOPE' });
+            const error = (await waitFor(() => replies('biosError')[0], 'biosError')).payload;
+            assert.match(error.message, /not found/);
+            emit('sendToPlugin', 'rotary', 'R1', { cmd: 'biosPath', path: 'Z:\\nope' });
+            assert.equal((await waitFor(() => replies('biosModules')[0], 'biosModules')).payload.valid, false);
+        });
+
+        const appearKey = (name, context, settings, size = { width: 112, height: 112 }) => emit('willAppear', name, context, {
+            settings, controller: 'Keypad', ...size, coordinates: { column: 1, row: 1 }, state: 0 });
+        const LIT_GREEN_BG = 'rgb(24,96,52)';
+
+        await test('key actions (ExportScript): momentary key with a lamp that lights the whole key', async () => {
+            appearKey('keypush', 'K1', { device_id: '12', button_id: '3280', label: 'MC', dcs_id_compare_monitor: '540' });
+            await waitFor(() => images('K1').length, 'K1 image');
+            assert.match(lastSvg('K1'), /<svg[^>]*width="112"[^>]*height="112"/);
+            assert.match(lastSvg('K1'), />MC</);
+            assert.ok(!lastSvg('K1').includes(LIT_GREEN_BG), 'lamp is off');
+            let from = cmdIndex();
+            emit('keyDown', 'keypush', 'K1', { controller: 'Keypad', width: 112, height: 112 });
+            emit('keyUp', 'keypush', 'K1', { controller: 'Keypad', width: 112, height: 112 });
+            assert.deepEqual(await nextCommands(from, 2), ['C12,3280,1', 'C12,3280,0']);
+            sendState('H*540=1');
+            await waitFor(() => lastSvg('K1').includes(LIT_GREEN_BG), 'lit key background');
+            assert.ok(!/<circle/.test(lastSvg('K1')), 'fill style draws no indicator dot');
+            sendState('H*540=0');
+            await waitFor(() => !lastSvg('K1').includes(LIT_GREEN_BG), 'lamp off again');
+            from = cmdIndex();
+            emit('dialDown', 'keypush', 'K1', {});
+            emit('touchTap', 'keypush', 'K1', { controller: 'Knob' });
+            await sleep(200);
+            assert.equal(commands.length, from, 'knob events are ignored by key actions');
+        });
+
+        await test('key actions: lamp colour and dot style, and fallback size when the host sends none', async () => {
+            emit('willAppear', 'keypush', 'K2', { settings: { device_id: '1', button_id: '2', label: 'X', lamp_style: 'dot', lamp_color: 'amber',
+                dcs_id_compare_monitor: '541' }, controller: 'Keypad', coordinates: { column: 0, row: 0 } });
+            await waitFor(() => images('K2').length, 'K2 image');
+            assert.match(lastSvg('K2'), /<svg[^>]*width="112"[^>]*height="112"/);
+            sendState('H*541=1');
+            await waitFor(() => lastSvg('K2').includes('rgb(255,190,60)'), 'amber dot');
+            assert.match(lastSvg('K2'), /<circle/);
+        });
+
+        await test('key actions (ExportScript): two-state switch flips on key release; increment steps per press', async () => {
+            appearKey('keyswitch', 'K3', { device_id: '30', button_id: '3100', send_when_first_state_value: '1', send_when_second_state_value: '-1',
+                dcs_id_compare_monitor: '550', label: 'GEAR' });
+            await waitFor(() => images('K3').length, 'K3 image');
+            sendState('H*550=0');
+            await sleep(150);
+            let from = cmdIndex();
+            emit('keyDown', 'keyswitch', 'K3', { controller: 'Keypad' });
+            await sleep(150);
+            assert.equal(commands.length, from, 'nothing is sent on key down');
+            emit('keyUp', 'keyswitch', 'K3', { controller: 'Keypad' });
+            assert.deepEqual(await nextCommands(from, 1), ['C30,3100,1']);
+            sendState('H*550=1');
+            await waitFor(() => lastSvg('K3').includes(LIT_GREEN_BG), 'switch lamp lit');
+            from = cmdIndex();
+            emit('keyUp', 'keyswitch', 'K3', { controller: 'Keypad' });
+            assert.deepEqual(await nextCommands(from, 1), ['C30,3100,-1']);
+
+            const inc = { device_id: '25', button_id: '3002', dcs_id_increment_monitor: '520', increment_value: '0.1', increment_min: '0', increment_max: '1', label: 'VOL' };
+            appearKey('keyincrement', 'K4', inc);
+            await waitFor(() => images('K4').length, 'K4 image');
+            sendState('H*520=0.3');
+            await waitFor(() => lastSvg('K4').includes('>0.3<'), 'value on the key');
+            from = cmdIndex();
+            emit('keyDown', 'keyincrement', 'K4', { controller: 'Keypad' });
+            emit('keyUp', 'keyincrement', 'K4', { controller: 'Keypad' });
+            assert.deepEqual(await nextCommands(from, 1), ['C25,3002,0.4']);
+            await sleep(250);
+            assert.equal(commands.length, from + 1, 'one command per press');
+            emit('didReceiveSettings', 'keyincrement', 'K4', { settings: { ...inc, invert_direction: true }, controller: 'Keypad', width: 112, height: 112 });
+            await sleep(750);
+            sendState('H*520=0.3');
+            await sleep(120);
+            from = cmdIndex();
+            emit('keyDown', 'keyincrement', 'K4', { controller: 'Keypad' });
+            assert.deepEqual(await nextCommands(from, 1), ['C25,3002,0.2']);
+        });
+
+        await test('key actions (DCS-BIOS): momentary, switch with whole-key lamp, and INC per press', async () => {
+            const base = { source: 'bios', bios_module: 'F-TEST' };
+            appearKey('keypush', 'KB1', { ...base, bios_control: 'BTN_SET', label: 'BTN' });
+            appearKey('keyswitch', 'KB2', { ...base, bios_control: 'BTN_SET', bios_state_control: 'LED_STATE', bios_first_arg: '1', bios_second_arg: '0', lamp_color: 'red' });
+            appearKey('keyincrement', 'KB3', { ...base, bios_control: 'KNOB_SEL', label: 'SEL' });
+            await waitFor(() => ['KB1', 'KB2', 'KB3'].every((c) => images(c).length), 'BIOS key images');
+            await sendBios(biosFrame({ knob: 1, state: 0 }));
+            await waitFor(() => lastSvg('KB3').includes('>P1<'), 'selector position on the key');
+            let from = biosCommands.length;
+            emit('keyDown', 'keypush', 'KB1', { controller: 'Keypad' });
+            emit('keyUp', 'keypush', 'KB1', { controller: 'Keypad' });
+            await waitFor(() => biosCommands.length >= from + 2, 'BIOS key press / release');
+            assert.deepEqual(biosCommands.slice(from, from + 2), ['BTN_SET 1\n', 'BTN_SET 0\n']);
+            from = biosCommands.length;
+            emit('keyDown', 'keyincrement', 'KB3', { controller: 'Keypad' });
+            await waitFor(() => biosCommands.length > from, 'BIOS INC');
+            assert.deepEqual(biosCommands.slice(from), ['KNOB_SEL INC\n']);
+            await sendBios(biosFrame({ knob: 1, state: 2 }));
+            await waitFor(() => lastSvg('KB2').includes('rgb(124,26,26)'), 'red lit key');
+            from = biosCommands.length;
+            emit('keyUp', 'keyswitch', 'KB2', { controller: 'Keypad' });
+            await waitFor(() => biosCommands.length > from, 'BIOS switch');
+            assert.deepEqual(biosCommands.slice(from), ['BTN_SET 0\n']);
+        });
+
+        await test('setConnection to a busy port reports bind-error but commands still go out', async () => {
+            const blocker = dgram.createSocket('udp4');
+            await new Promise((resolve) => blocker.bind(PORTS.busy, '127.0.0.1', resolve));
+            const infoFrom = received.length;
+            emit('sendToPlugin', 'rotary', 'R1', {
+                cmd: 'setConnection', connection: { ip: '127.0.0.1', rxPort: PORTS.busy, txPort: PORTS.tx }
+            });
+            const status = await waitFor(() => received.slice(infoFrom).find((m) => m.event === 'sendToPropertyInspector'
+                && m.payload.event === 'status'), 'status after setConnection');
+            assert.equal(status.payload.status.state, 'bind-error');
+            assert.ok(received.slice(infoFrom).some((m) => m.event === 'setGlobalSettings'
+                && m.payload.connection.rxPort === PORTS.busy), 'persists global settings');
+            const from = cmdIndex();
+            emit('dialRotate', 'rotary', 'R1', { ticks: 1 });
+            assert.equal((await nextCommands(from, 1))[0].startsWith('C25,3001,'), true);
+            blocker.close();
+            emit('sendToPlugin', 'rotary', 'R1', { cmd: 'setConnection', connection: CONNECTION });
+            await waitFor(() => commands.filter((c) => c === 'R').length >= 2, 'rebinding after restoring the port');
+        });
+
+        await test('willDisappear stops redraws for that context', async () => {
+            emit('willDisappear', 'push', 'P2', { settings: {} });
+            await sleep(100);
+            const before = images('P2').length;
+            sendState('H*400=0.8');
+            await sleep(200);
+            assert.equal(images('P2').length, before);
+        });
+
+        await test('plugin process stayed healthy', () => {
+            assert.equal(child.exitCode, null, 'process still running');
+            assert.equal(stderr.join(''), '');
+            const logDir = path.join(workDir, 'log');
+            const logText = fs.existsSync(logDir) ? fs.readdirSync(logDir).map((f) => fs.readFileSync(path.join(logDir, f), 'utf8')).join('') : '';
+            assert.ok(!/\[ERROR\]/.test(logText), `plugin log contains errors:\n${logText}`);
+            const warnings = logText.match(/\[WARN\].*/g) || [];
+            assert.equal(warnings.length, 3, `only the three deliberate warnings, got:\n${warnings.join('\n')}`);
+            assert.ok(warnings.some((w) => /socket error/.test(w)) && warnings.some((w) => /ID lookup failed/.test(w))
+                && warnings.some((w) => /DCS-BIOS lookup failed/.test(w)));
+        });
+    } finally {
+        child.kill();
+        fakeDcs.close();
+        fakeBios.close();
+        biosTx.close();
+        wss.close();
+        await sleep(100);
+        fs.rmSync(workDir, { recursive: true, force: true });
+    }
+}
+
+(async () => {
+    await unitTests();
+    const dcsRoot = await lookupTests();
+    const biosDocDir = await biosTests();
+    await integrationTests(dcsRoot, biosDocDir);
+    const failed = results.filter(([ok]) => !ok).length;
+    console.log(`\n${results.length - failed}/${results.length} passed`);
+    process.exit(failed ? 1 : 0);
+})();
