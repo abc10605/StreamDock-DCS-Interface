@@ -51,9 +51,9 @@ const DEFAULTS = {
         push_enabled: false, push_device_id: '', push_button_id: '',
         ...BIOS_COMMON, ...BIOS_PUSH, bios_step: '', bios_push_control: ''
     },
-    push: { ...DISPLAY_DEFAULTS, ...PUSH_VALUES, device_id: '', button_id: '', ...BIOS_COMMON, ...BIOS_PUSH, ...SECOND_PRESS },
+    push: { ...DISPLAY_DEFAULTS, label_only: false, ...PUSH_VALUES, device_id: '', button_id: '', ...BIOS_COMMON, ...BIOS_PUSH, ...SECOND_PRESS },
     toggle: {
-        ...DISPLAY_DEFAULTS, device_id: '', button_id: '',
+        ...DISPLAY_DEFAULTS, label_only: false, device_id: '', button_id: '',
         send_when_first_state_value: '1', send_when_second_state_value: '-1',
         ...BIOS_COMMON, bios_first_arg: '1', bios_second_arg: '0'
     }
@@ -181,7 +181,13 @@ function renderNow(context, force) {
     } else if (rt.behavior === 'selector') {
         image = renderSelector(selectorActions.buildView(context, s), size);
     } else {
-        image = renderKnob({ ...withLatch(context, s, buildView(context, s)), lampStyle: s.lamp_style, lampColor: s.lamp_color }, size);
+        const view = withLatch(context, s, buildView(context, s));
+        // label_only (push / switch): the label, big and centred, replaces the value text; set-up warnings still show
+        if (s.label_only && !view.warn && (rt.behavior === 'push' || rt.behavior === 'toggle')) {
+            view.value = null;
+            view.labelOnly = true;
+        }
+        image = renderKnob({ ...view, lampStyle: s.lamp_style, lampColor: s.lamp_color }, size);
     }
     rt.lastRenderAt = Date.now();
     if (!force && image === rt.lastImage) return;

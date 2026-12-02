@@ -25,7 +25,21 @@ const truncate = (text, maxChars) => {
     return chars.length > maxChars ? `${chars.slice(0, Math.max(1, maxChars - 1)).join('')}..` : chars.join('');
 };
 
-// view: { label, value, fraction (0..1 | null), lamp (0 | 1 | null), warn (bool) }
+// Big centred label (view.labelOnly): one line, or two when splitting at a space makes the text clearly larger.
+function fitLabelLines(text, maxWidth, maxHeight, maxSize) {
+    const clean = String(text).trim();
+    let best = { lines: [clean], size: Math.max(8, Math.min(maxSize, maxWidth / Math.max(1, lineUnits(clean, true)))) };
+    const spaces = [...clean].reduce((found, ch, index) => (ch === ' ' ? [...found, index] : found), []);
+    for (const at of spaces) {
+        const lines = [clean.slice(0, at).trim(), clean.slice(at + 1).trim()];
+        if (!lines[0] || !lines[1]) continue;
+        const size = Math.max(8, Math.min(maxSize, maxHeight / (2 * 1.15), maxWidth / Math.max(1, ...lines.map((line) => lineUnits(line, true)))));
+        if (size > best.size * 1.15 && (best.lines.length === 1 || size > best.size)) best = { lines, size };
+    }
+    return best;
+}
+
+// view: { label, value, fraction (0..1 | null), lamp (0 | 1 | null), warn (bool), labelOnly (bool) }
 function renderKnob(view, size) {
     const width = size?.width > 0 ? size.width : DEFAULT_SIZE.width;
     const height = size?.height > 0 ? size.height : DEFAULT_SIZE.height;
@@ -60,7 +74,16 @@ function renderKnob(view, size) {
             ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${palette.dot}" stroke="${palette.dotEdge}" stroke-width="1"/>`
             : `<circle cx="${cx}" cy="${cy}" r="${r}" fill="rgb(40,52,46)" stroke="rgb(80,95,88)" stroke-width="1"/>`;
     }
-    body += `<text x="${width / 2}" y="${height * 0.6}" font-family="Arial" font-size="${valueSize}" font-weight="bold" text-anchor="middle" fill="${valueColor}">${escapeXml(valueText)}</text>`;
+    if (view.labelOnly && !hasValue) {
+        const fitted = fitLabelLines(valueText, width * 0.92, height * 0.7, height * 0.5);
+        const lineHeight = fitted.size * 1.15;
+        const top = (height - lineHeight * fitted.lines.length) / 2;
+        fitted.lines.forEach((line, index) => {
+            body += `<text x="${width / 2}" y="${top + fitted.size * 0.92 + index * lineHeight}" font-family="Arial" font-size="${fitted.size}" font-weight="bold" text-anchor="middle" fill="${valueColor}">${escapeXml(line)}</text>`;
+        });
+    } else {
+        body += `<text x="${width / 2}" y="${height * 0.6}" font-family="Arial" font-size="${valueSize}" font-weight="bold" text-anchor="middle" fill="${valueColor}">${escapeXml(valueText)}</text>`;
+    }
     if (view.fraction !== null && view.fraction !== undefined) {
         const trackX = pad;
         const trackW = width - pad * 2;

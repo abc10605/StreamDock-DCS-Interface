@@ -349,23 +349,29 @@
                 <label class="form-label mb-0">Label while "on" (after the first press)</label>
                 <input type="text" class="form-control form-control-sm" data-key="second_label" placeholder="Empty: same label" autocomplete="off">
             </div>
-            <div class="mb-2" data-src="exportscript">
-                <label class="form-label mb-0">Value DCS ID (text shown on screen)</label>
-                <input type="text" class="form-control form-control-sm" data-key="dcs_id_string_monitor" placeholder="Optional number" autocomplete="off">
-                <div class="form-text" data-for="rotary">Empty: shows the rotary value itself.</div>
+            <div class="form-check mb-2" data-for="push toggle">
+                <input class="form-check-input" type="checkbox" id="labelOnly" data-key="label_only" data-type="check">
+                <label class="form-check-label" for="labelOnly">Show the label instead of a value (large, centered)</label>
             </div>
-            <div class="mb-2" data-src="bios">
-                <label class="form-label mb-0">Value control (text shown on screen)</label>
-                <input type="text" class="form-control form-control-sm" data-key="bios_value_control" data-type="text" placeholder="Optional control name" autocomplete="off">
-                <div class="form-text" data-for="rotary">Empty: shows the rotary control's own value (selector positions are shown by name).</div>
-            </div>
-            <div class="form-check mb-2">
-                <input class="form-check-input" type="checkbox" id="passthrough" data-key="string_monitor_passthrough_check" data-type="check">
-                <label class="form-check-label" for="passthrough">Display value unaltered</label>
-            </div>
-            <div class="mb-2" id="mappingRow">
-                <label class="form-label mb-0">Map value to text</label>
-                <textarea class="form-control form-control-sm" rows="2" data-key="string_monitor_mapping" placeholder="0.0=OFF,0.1=NAV,0.2=ARM"></textarea>
+            <div data-unless="label_only">
+                <div class="mb-2" data-src="exportscript">
+                    <label class="form-label mb-0">Value DCS ID (text shown on screen)</label>
+                    <input type="text" class="form-control form-control-sm" data-key="dcs_id_string_monitor" placeholder="Optional number" autocomplete="off">
+                    <div class="form-text" data-for="rotary">Empty: shows the rotary value itself.</div>
+                </div>
+                <div class="mb-2" data-src="bios">
+                    <label class="form-label mb-0">Value control (text shown on screen)</label>
+                    <input type="text" class="form-control form-control-sm" data-key="bios_value_control" data-type="text" placeholder="Optional control name" autocomplete="off">
+                    <div class="form-text" data-for="rotary">Empty: shows the rotary control's own value (selector positions are shown by name).</div>
+                </div>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="passthrough" data-key="string_monitor_passthrough_check" data-type="check">
+                    <label class="form-check-label" for="passthrough">Display value unaltered</label>
+                </div>
+                <div class="mb-2" id="mappingRow">
+                    <label class="form-label mb-0">Map value to text</label>
+                    <textarea class="form-control form-control-sm" rows="2" data-key="string_monitor_mapping" placeholder="0.0=OFF,0.1=NAV,0.2=ARM"></textarea>
+                </div>
             </div>
             <div class="row g-2 mb-2">
                 <div class="col-6">

@@ -50,10 +50,10 @@ const DEFAULTS = {
         push_enabled: false, push_device_id: '', push_button_id: '',
         ...BIOS_COMMON, ...BIOS_PUSH, bios_step: '', bios_push_control: ''
     },
-    push: { source: 'bios', ...DISPLAY_DEFAULTS, ...PUSH_VALUES, device_id: '', button_id: '', ...BIOS_COMMON, ...BIOS_PUSH, ...SECOND_PRESS },
+    push: { source: 'bios', ...DISPLAY_DEFAULTS, label_only: false, ...PUSH_VALUES, device_id: '', button_id: '', ...BIOS_COMMON, ...BIOS_PUSH, ...SECOND_PRESS },
     toggle: {
         source: 'bios',
-        ...DISPLAY_DEFAULTS, device_id: '', button_id: '',
+        ...DISPLAY_DEFAULTS, label_only: false, device_id: '', button_id: '',
         send_when_first_state_value: '1', send_when_second_state_value: '-1',
         ...BIOS_COMMON, bios_first_arg: '1', bios_second_arg: '0'
     }
@@ -94,11 +94,12 @@ function validate(el) {
 }
 
 function applyKind() {
-    for (const el of $('[data-for], [data-src]', true)) {
+    for (const el of $('[data-for], [data-src], [data-needs], [data-unless]', true)) {
         const kindOk = !el.dataset.for || el.dataset.for.split(' ').includes(kind());
         const sourceOk = !el.dataset.src || el.dataset.src === currentSource;
         const keyHidden = isKey() && el.dataset.hideForKey === kind();
-        const needsOk = !el.dataset.needs || [...document.querySelectorAll(`[data-key="${el.dataset.needs}"]`)].some((box) => box.checked);
+        const checked = (key) => [...document.querySelectorAll(`[data-key="${key}"]`)].some((box) => box.checked);
+        const needsOk = (!el.dataset.needs || checked(el.dataset.needs)) && (!el.dataset.unless || !checked(el.dataset.unless));
         el.hidden = !(kindOk && sourceOk && needsOk) || keyHidden;
     }
     $dom.commandTitle.textContent = (isKey() && kind() === 'rotary') ? 'Press command (each press sends the new value)' : (COMMAND_TITLES[kind()] || 'DCS Command');
@@ -220,7 +221,7 @@ for (const el of fields()) {
             else other.value = el.value;
         }
         if (key === 'string_monitor_passthrough_check') updateMappingVisibility();
-        if (key === 'second_press_enabled') applyKind();
+        if (key === 'second_press_enabled' || key === 'label_only') applyKind();
         if (key === 'source') {
             currentSource = el.value;
             applyKind();

@@ -25,6 +25,13 @@ plugin is no longer needed for keys either:
 | **DCS Key (Two-state Switch)** | On key up sends the value for the current monitored state | Label, lamp |
 | **DCS Key (Increment)** | Each press steps the value up (or down, with *Decrease instead of increase*) inside min/max | Label, value, range bar, lamp |
 
+**Label instead of a value** (*Display > Show the label instead of a value*, on *DCS Push*, *DCS Switch* and their key
+versions): the value text is dropped and the label is drawn big and centred on the screen or key. A label with a space
+is split into two lines when that makes the text clearly larger (`MASTER ARM` -> `MASTER` / `ARM`). The value fields
+(Value DCS ID / control, mapping) are hidden while it is on. The lamp still works, and a set-up warning (`SETUP`,
+`SET STATE ID`) is still shown instead of the label so a half-configured button is not mistaken for a working one.
+Setting: `label_only`.
+
 **Release is off by default.** A button is normally tapped, not held, so *Value when released* starts empty and nothing is
 sent on release. Enter a value (e.g. `0`) and it is sent on release; clear it to turn the release off again. This applies to
 DCS Push, DCS Key (Momentary) and the optional press command of the rotary, for both data sources. (The old *Do not send

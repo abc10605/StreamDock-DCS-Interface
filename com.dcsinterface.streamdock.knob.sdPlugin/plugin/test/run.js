@@ -32,7 +32,7 @@ const dec = (text) => L.parseDecimal(text);
 const fmt = (text) => L.formatDecimal(dec(text));
 
 async function selectorRenderTests() {
-    const { selectorLayout, selectorHitTest, renderSelector, renderLabel } = require('../render');
+    const { selectorLayout, selectorHitTest, renderSelector, renderLabel, renderKnob } = require('../render');
     const knob = { width: 176, height: 112 };
     const key = { width: 112, height: 112 };
     await test('selector layout: columns grow with the number of options; every cell stays inside the screen', () => {
@@ -57,6 +57,25 @@ async function selectorRenderTests() {
         assert.equal(selectorHitTest(5, knob, true, 10, 500), -1);
         assert.equal(selectorHitTest(5, knob, true, NaN, 10), -1);
         assert.equal(selectorHitTest(5, knob, true, 5, 3), -1, 'the title row selects nothing');
+    });
+    await test('label-only button: big centred label, two lines when that is larger, no value text', () => {
+        const svg = (view, size = key) => decodeURIComponent(renderKnob(view, size).split(',').slice(1).join(','));
+        const sizes = (text) => [...text.matchAll(/font-size="([\d.]+)"/g)].map((match) => Number(match[1]));
+        const texts = (text) => (text.match(/<text/g) || []).length;
+        const normal = svg({ label: 'MASTER ARM', value: 'ON' });
+        const only = svg({ label: 'MASTER ARM', value: null, labelOnly: true });
+        assert.equal(texts(only), 2, 'split into two lines');
+        assert.ok(only.includes('>MASTER<') && only.includes('>ARM<') && !only.includes('>ON<'));
+        assert.ok(Math.min(...sizes(only)) > sizes(normal)[0] * 1.2, 'much larger than the small label');
+        assert.equal(Math.min(...sizes(only)), Math.max(...sizes(only)), 'both lines use the same size');
+        const short = svg({ label: 'ARM', value: null, labelOnly: true });
+        assert.equal(texts(short), 1);
+        assert.ok(sizes(short)[0] >= 40 && sizes(short)[0] <= 56, `short label is big (${sizes(short)[0]}) but within the key`);
+        assert.equal(texts(svg({ label: 'LONGWORDWITHOUTSPACES', value: null, labelOnly: true })), 1, 'no space: stays on one line');
+        assert.match(svg({ label: 'A&<B>', value: null, labelOnly: true }), />A&amp;&lt;B&gt;</);
+        assert.match(svg({ label: '', value: null, labelOnly: true }), />DCS</);
+        assert.match(svg({ label: 'X', value: 'SETUP', warn: true, labelOnly: true }), /fill="rgb\(255,170,60\)"[^>]*>SETUP</, 'a warning keeps its value text');
+        assert.ok(!only.includes('#'));
     });
     await test('label rendering: lines, #rrggbb colours as rgb(), escaping, automatic size, placeholder', () => {
         const svg = (view, size = key) => decodeURIComponent(renderLabel(view, size).split(',').slice(1).join(','));
@@ -927,6 +946,33 @@ async function integrationTests(dcsRoot, biosDocDir) {
             assert.equal(alerts('LB1') + alerts('LB2'), alertsBefore);
             emit('didReceiveSettings', 'label', 'LB2', { settings: { label: 'NEW TEXT' }, controller: 'Knob', width: 176, height: 112 });
             await waitFor(() => lastSvg('LB2').includes('>NEW TEXT<'), 'redrawn label');
+        });
+
+        await test('label_only: the label replaces the value text on push / switch (key and knob), lamp and warnings stay', async () => {
+            const base = { device_id: '12', button_id: '3295', dcs_id_string_monitor: '560', dcs_id_compare_monitor: '561' };
+            appearKey('keypush', 'LO1', { ...base, label: 'MC ONE' });
+            appearKey('keypush', 'LO2', { ...base, label: 'MC ONE', label_only: true });
+            appear('push', 'LO3', { ...base, label: 'KNOB LBL', label_only: true });
+            appearKey('keyswitch', 'LO4', { device_id: '30', button_id: '3100', label: 'GEAR', label_only: true });
+            appear('rotary', 'LO5', { device_id: '25', button_id: '3001', dcs_id_increment_monitor: '520', label: 'VOL', label_only: true });
+            await waitFor(() => ['LO1', 'LO2', 'LO3', 'LO4', 'LO5'].every((c) => images(c).length), 'LO images');
+            sendState('H*560=VALUE1:561=1:520=0.4');
+            await waitFor(() => lastSvg('LO1').includes('>VALUE1<') && lastSvg('LO2').includes(LIT_GREEN_BG), 'value and lamp arrive');
+            assert.ok(lastSvg('LO1').includes('>VALUE1<'), 'without the option the value is shown');
+            assert.ok(lastSvg('LO2').includes('>MC<') && lastSvg('LO2').includes('>ONE<') && !lastSvg('LO2').includes('VALUE1'), 'label only, two lines');
+            assert.ok(lastSvg('LO2').includes(LIT_GREEN_BG), 'the lamp still lights the key');
+            assert.ok(lastSvg('LO3').includes('>KNOB<') && lastSvg('LO3').includes('>LBL<') && !lastSvg('LO3').includes('VALUE1'), 'knob push too');
+            assert.ok(lastSvg('LO4').includes('SET STATE ID'), 'a set-up warning is not hidden');
+            await waitFor(() => lastSvg('LO5').includes('>0.4<'), 'rotary ignores label_only');
+        });
+
+        await test('label_only (DCS-BIOS): label replaces the value control text', async () => {
+            appearKey('keypush', 'LO6', { source: 'bios', bios_module: 'F-TEST', bios_control: 'BTN_SET', bios_value_control: 'DISP', label: 'MSG', label_only: true });
+            appearKey('keypush', 'LO7', { source: 'bios', bios_module: 'F-TEST', bios_control: 'BTN_SET', bios_value_control: 'DISP', label: 'MSG' });
+            await waitFor(() => images('LO6').length && images('LO7').length, 'LO6 / LO7 images');
+            await sendBios(biosFrame({ text: 'AB12' }));
+            await waitFor(() => lastSvg('LO7').includes('>AB12<'), 'value shown without the option');
+            assert.ok(lastSvg('LO6').includes('>MSG<') && !lastSvg('LO6').includes('AB12'));
         });
 
         await test('release is off by default and turns on when a release value is entered (ExportScript and DCS-BIOS, key and knob)', async () => {
