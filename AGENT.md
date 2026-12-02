@@ -1,0 +1,97 @@
+# AGENT.md
+
+Guidance for AI agents (and humans) working on this repository.
+
+## About this project
+
+**This project is vibe coded**: it was written largely by AI agents working from the owner's requests and from testing
+on real hardware (Mirabox N4 Pro, DCS World with the Heatblur F-14BU). Expect that:
+
+- Behaviour is defined by the tests and by what the owner confirmed on hardware, not by a spec. Read the tests before
+  changing a behaviour; change a test only when the behaviour is meant to change.
+- Some things are **not verified on real hardware** (list below). Say so when you touch them; do not claim they work.
+- The owner communicates in Traditional Chinese; answer in the language the user writes in, keep it concise.
+
+What it is: a StreamDock plugin (`com.dcsinterface.streamdock.knob`) that puts DCS cockpit controls on the **knobs and
+keys** of an N4 Pro. It continues [enertial/streamdeck-dcs-interface](https://github.com/enertial/streamdeck-dcs-interface),
+whose actions are keys only. Data sources: DCS-BIOS (default) and DCS-ExportScript.
+
+## Layout
+
+```
+com.dcsinterface.streamdock.knob.sdPlugin/   the plugin itself (what gets installed)
+  manifest.json                              8 actions: rotary, push, toggle, selector (Knob); keypush, keyswitch, keyincrement, keyselector (Keypad)
+  plugin/                                    Node.js backend + tests
+    index.js                                 entry: DEFAULTS, per-action handlers, rendering, links, Property Inspector messages
+    logic.js                                 pure value logic (steps, ranges, mapping, comparisons)
+    render.js                                SVG rendering of knob / key screens and of the mode selector; selector hit test
+    dcs.js                                   ExportScript UDP link (listen 1726, send 26027)
+    bios.js / bios-docs.js / bios-actions.js DCS-BIOS stream parser, doc\json reader, BIOS action logic
+    selector-actions.js                      mode selector logic (current option, step, select, tap)
+    lookup.js                                ExportScript ID lookup (clickabledata via fengari)
+    test/run.js                              all tests (unit + integration with fake StreamDock / ExportScript / DCS-BIOS)
+  propertyInspector/knob/                    settings UI: index.html, index.js, lookup.js, bios-lookup.js, selector.js
+  static/, *.json                            icons and language files (language files are GENERATED, see below)
+tools/                                       gen-locales.js (writes the 14 language files), make-exportscript-module.js
+docs/                                        analysis notes (why the original plugin fails with DCS-BIOS 0.11)
+```
+
+## Commands
+
+Run from `com.dcsinterface.streamdock.knob.sdPlugin/plugin`. Use **Node 20** (StreamDock's built-in Node is 20.8.1).
+
+| Command | What it does |
+|---|---|
+| `npm test` | all tests, about 7 s, 60 s watchdog |
+| `npm run bundle` | single-file backend into `build/index.js` (ncc) |
+| `npm run package` | release folder in `release/` |
+| `node tools/gen-locales.js` (repo root) | regenerate the language files after changing action names in the script |
+
+Do not run `npm run build`: it installs and kills processes. Releases go to
+`%APPDATA%\HotSpot\StreamDock\plugins\com.dcsinterface.streamdock.knob.sdPlugin`; StreamDock must be restarted.
+
+Tests bind the ports 36725, 36027, 35010 and 37778. Stop leftover Node processes and the simulator first, otherwise the
+tests fail on bind errors. After `npm run bundle`, also run the tests against the bundle in an isolated folder:
+`PLUGIN_ENTRY=<folder>\index.js node test/run.js`.
+
+## Rules and conventions
+
+- **Settings keys are stable.** They keep the upstream names (`device_id`, `button_id`, `increment_value`, ...), and users
+  have saved actions. Never rename or remove a key; add new ones with a default.
+- **`source` has no stored default.** Settings saved before DCS-BIOS existed have no `source`; ones with ExportScript IDs
+  stay ExportScript, others use DCS-BIOS (`resolveSource` in `plugin/index.js`, `inferSource` in the Property
+  Inspector). Keep both in sync.
+- `DEFAULTS` exist twice: backend (`plugin/index.js`) and Property Inspector (`propertyInspector/knob/index.js`). Change both.
+- Render with plain SVG only: no `#` colours, no `<style>`, filters, masks or clip paths (the host's renderer is picky).
+  Use `rgb(...)` colours. The tests check this.
+- The Property Inspector runs in a browser: no Node APIs; talk to the backend with `sendToPlugin` messages.
+- Keep the backend dependency-free apart from what is bundled; it must run on StreamDock's Node without a compiler.
+- Match the surrounding style; comments only where the code is not obvious.
+- Never commit secrets. The `.gitignore` is a **whitelist** (plugin, tools, docs only); the user's own DCS files live next
+  to the repo and must not be touched or committed. Push with a one-off
+  `git -c "http.extraHeader=AUTHORIZATION: basic <base64 x-access-token:TOKEN>" push` and never store the token in files or
+  `.git/config`.
+- Edits to the user's DCS installation (Saved Games, ExportScript, DCS-BIOS) only after asking, and with a backup.
+
+## Testing without hardware
+
+`test/run.js` starts the real backend against fake StreamDock (WebSocket), fake ExportScript (UDP) and fake DCS-BIOS
+(multicast + command port). New behaviour needs a test there: unit test for pure logic, integration test for event flows.
+A StreamDock host emulator for checking the Property Inspector in a browser is kept outside the repository (local only).
+
+## Not verified on real N4 Pro hardware
+
+- The real knob screen size reported by the host (fallbacks: 176x112 for knobs, 112x112 for keys).
+- Firmware `touchTap` behaviour: the mode selector's *tap an option* is optional, off by default, and logs
+  `selector touchTap` with the coordinates to calibrate it.
+- Mode selector with real DCS-BIOS data (tested with fake streams only): whether sending `1` to one button of a group such
+  as `PLT_HUD_MODE_TAKEOFF` / `_CRUISE` / `_LAND` clears the others in the F-14.
+
+## Known context
+
+- DCS-BIOS 0.11.x: the original plugin's executable wipes its state every few frames, so DCS-BIOS does not work in the
+  original plugin (`docs/original-plugin-dcs-bios.md`). This plugin parses the stream itself.
+- Default connections: ExportScript listens on 127.0.0.1:1726, sends to 26027; DCS-BIOS multicast 239.255.50.10:5010,
+  commands to 7778. The original plugin's executable holds 1725 and 5010; do not run both at once.
+- Heatblur F-14: ExportScript needs the `F-14BU.lua` module (made by `tools/make-exportscript-module.js`); DCS-BIOS has
+  the module `F-14` in `doc\json`.

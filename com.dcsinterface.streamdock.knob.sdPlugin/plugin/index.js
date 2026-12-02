@@ -7,7 +7,8 @@ const { DcsLink, normalizeConnection } = require('./dcs');
 const { BiosLink, normalizeBios } = require('./bios');
 const { createBiosActions } = require('./bios-actions');
 const biosDocs = require('./bios-docs');
-const { renderKnob } = require('./render');
+const { createSelectorActions } = require('./selector-actions');
+const { renderKnob, renderSelector } = require('./render');
 const lookup = require('./lookup');
 
 const plugin = new Plugins();
@@ -53,11 +54,17 @@ const DEFAULTS = {
 };
 
 // Key (Keypad) actions reuse the knob logic: keypush = push, keyswitch = toggle, keyincrement = rotary.
-const BEHAVIOR = { keypush: 'push', keyswitch: 'toggle', keyincrement: 'rotary' };
+const BEHAVIOR = { keypush: 'push', keyswitch: 'toggle', keyincrement: 'rotary', keyselector: 'selector' };
 const KEY_SIZE = { width: 112, height: 112 }; // N4 Pro LCD key, used until the host reports the real size
 DEFAULTS.keypush = { ...DEFAULTS.push, lamp_style: 'fill' };
 DEFAULTS.keyswitch = { ...DEFAULTS.toggle, lamp_style: 'fill' };
 DEFAULTS.keyincrement = { ...DEFAULTS.rotary, lamp_style: 'fill' };
+// Mode selector (DCS-BIOS only): see selector-actions.js
+DEFAULTS.selector = {
+    label: '', bios_module: '', selector_items: [], selector_wrap: true, selector_tap: false,
+    invert_direction: false, lamp_color: 'green'
+};
+DEFAULTS.keyselector = { ...DEFAULTS.selector };
 
 const runtime = new Map(); // context -> { kind, behavior, size, local, optimistic, lastImage, lastRenderAt, timers }
 
@@ -112,6 +119,7 @@ function displayText(s, fallbackValue) {
 }
 
 const biosActions = createBiosActions({ plugin, bios, runtime, scheduleRender, getDocDir, translateValue });
+const selectorActions = createSelectorActions({ plugin, bios, runtime, scheduleRender, getDocDir, log });
 const ES_SETTING_KEYS = ['device_id', 'button_id', 'push_device_id', 'push_button_id', 'dcs_id_increment_monitor',
     'dcs_id_string_monitor', 'dcs_id_compare_monitor'];
 function resolveSource(s) {
@@ -154,8 +162,10 @@ function renderNow(context, force) {
     const rt = runtime.get(context);
     const s = stateOf(context);
     if (!rt || !s) return;
-    const view = { ...buildView(context, s), lampStyle: s.lamp_style, lampColor: s.lamp_color };
-    const image = renderKnob(view, rt.size || (BEHAVIOR[rt.kind] ? KEY_SIZE : null));
+    const size = rt.size || (BEHAVIOR[rt.kind] ? KEY_SIZE : null);
+    const image = rt.behavior === 'selector'
+        ? renderSelector(selectorActions.buildView(context, s), size)
+        : renderKnob({ ...buildView(context, s), lampStyle: s.lamp_style, lampColor: s.lamp_color }, size);
     rt.lastRenderAt = Date.now();
     if (!force && image === rt.lastImage) return;
     rt.lastImage = image;
@@ -202,9 +212,9 @@ function untrack(context) {
 }
 
 // ExportScript always; DCS-BIOS only once an action (or the Property Inspector) needs it.
-function ensureLinks(s) {
+function ensureLinks(s, kind) {
     if (dcs.state === 'closed') dcs.connect(Plugins.globalSettings?.connection);
-    if (s && usesBios(s)) ensureBios();
+    if ((s && usesBios(s)) || (BEHAVIOR[kind] || kind) === 'selector') ensureBios();
 }
 
 function ensureBios() {
@@ -427,12 +437,12 @@ const lifecycle = (kind) => ({
     default: DEFAULTS[kind],
     _willAppear({ context, payload }) {
         track(context, kind, payload);
-        ensureLinks(this.data[context]);
+        ensureLinks(this.data[context], kind);
         scheduleRender(context, true);
     },
     _didReceiveSettings({ context, payload }) {
         track(context, kind, payload);
-        ensureLinks(this.data[context]);
+        ensureLinks(this.data[context], kind);
         scheduleRender(context, true);
     },
     _willDisappear({ context }) {
@@ -488,6 +498,25 @@ plugin.keyswitch = new Actions({
     keyUp({ context, payload }) {
         track(context, 'keyswitch', payload);
         toggleSwitch(context, this.data[context]);
+    }
+});
+
+// Mode selector: lists all options of a switch / mode group, the active one highlighted.
+plugin.selector = new Actions({
+    ...lifecycle('selector'),
+    dialRotate({ context, payload }) {
+        selectorActions.step(context, this.data[context], Number(payload.ticks));
+    },
+    touchTap({ context, payload }) {
+        if (payload.controller === 'Knob') selectorActions.tap(context, this.data[context], payload);
+    }
+});
+
+plugin.keyselector = new Actions({
+    ...lifecycle('keyselector'),
+    keyDown({ context, payload }) {
+        track(context, 'keyselector', payload);
+        selectorActions.step(context, this.data[context], 1);
     }
 });
 

@@ -75,4 +75,72 @@ function renderKnob(view, size) {
     return `data:image/svg+xml;charset=utf8,${encodeURIComponent(svg)}`;
 }
 
-module.exports = { renderKnob, escapeXml, DEFAULT_SIZE };
+// ---- mode selector: every option is listed and the active one is highlighted ----------------------------------------
+
+const resolveSize = (size) => ({
+    width: size?.width > 0 ? size.width : DEFAULT_SIZE.width,
+    height: size?.height > 0 ? size.height : DEFAULT_SIZE.height
+});
+
+// Cells for `count` options below an optional title: one column while the rows stay tall enough to read, then more.
+function selectorLayout(count, size, titled) {
+    const { width, height } = resolveSize(size);
+    const padX = width * 0.06;
+    const top = titled ? height * 0.24 : height * 0.08;
+    const bottom = height * 0.06;
+    const availW = width - padX * 2;
+    const availH = height - top - bottom;
+    let columns = 1;
+    while (columns < 3 && availH / Math.ceil(count / columns) < height * 0.17) columns++;
+    const rows = Math.ceil(count / columns);
+    const gap = Math.max(2, height * 0.02);
+    const cellW = (availW - gap * (columns - 1)) / columns;
+    const cellH = (availH - gap * (rows - 1)) / rows;
+    const cells = [];
+    for (let i = 0; i < count; i++) {
+        const column = i % columns;
+        const row = Math.floor(i / columns);
+        cells.push({ x: padX + column * (cellW + gap), y: top + row * (cellH + gap), w: cellW, h: cellH });
+    }
+    return { width, height, cells };
+}
+
+// Index of the cell under a touch (the gaps between cells count for the nearest cell), or -1.
+function selectorHitTest(count, size, titled, x, y) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return -1;
+    const { cells, width, height } = selectorLayout(count, size, titled);
+    if (x < 0 || y < 0 || x > width || y > height) return -1;
+    const slack = Math.max(2, height * 0.02);
+    return cells.findIndex((c) => x >= c.x - slack && x <= c.x + c.w + slack && y >= c.y - slack && y <= c.y + c.h + slack);
+}
+
+// view: { title, items: [{ label, active }], warn, lampColor }
+function renderSelector(view, size) {
+    const titled = !!view.title;
+    const items = view.items || [];
+    const palette = LAMP_COLORS[view.lampColor] || LAMP_COLORS.green;
+    const { width, height, cells } = selectorLayout(Math.max(1, items.length), size, titled);
+    let body = `<rect width="${width}" height="${height}" fill="rgb(24,28,38)"/>`;
+    if (titled) {
+        const titleSize = Math.max(9, height * 0.13);
+        body += `<text x="${width * 0.06}" y="${height * 0.18}" font-family="Arial" font-size="${titleSize}" fill="rgb(150,165,190)">${escapeXml(truncate(view.title, Math.floor(width * 0.88 / (titleSize * 0.56))))}</text>`;
+    }
+    if (!items.length) {
+        body += `<text x="${width / 2}" y="${height * 0.6}" font-family="Arial" font-size="${height * 0.2}" font-weight="bold" text-anchor="middle" fill="rgb(255,170,60)">SETUP</text>`;
+    }
+    const longest = Math.max(1, ...items.map((item) => [...String(item.label)].length));
+    items.forEach((item, index) => {
+        const c = cells[index];
+        const fontSize = Math.max(8, Math.min(c.h * 0.62, (c.w * 0.9) / (Math.min(longest, 8) * 0.58)));
+        const label = truncate(String(item.label), Math.max(2, Math.floor((c.w * 0.92) / (fontSize * 0.56))));
+        const radius = Math.min(c.h * 0.3, 8);
+        body += item.active
+            ? `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="${radius}" fill="${palette.bg}" stroke="${palette.edge}" stroke-width="2"/>`
+            : `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="${radius}" fill="rgb(40,46,60)"/>`;
+        body += `<text x="${c.x + c.w / 2}" y="${c.y + c.h / 2 + fontSize * 0.34}" font-family="Arial" font-size="${fontSize}" ${item.active ? 'font-weight="bold" ' : ''}text-anchor="middle" fill="${item.active ? 'rgb(255,255,255)' : 'rgb(140,152,175)'}">${escapeXml(label)}</text>`;
+    });
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg>`;
+    return `data:image/svg+xml;charset=utf8,${encodeURIComponent(svg)}`;
+}
+
+module.exports = { renderKnob, renderSelector, selectorLayout, selectorHitTest, escapeXml, DEFAULT_SIZE };

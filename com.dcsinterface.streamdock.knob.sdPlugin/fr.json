@@ -26,5 +26,13 @@
     "Name": "DCS Key (Increment)",
     "Tooltip": "Each press steps a DCS value up (or down) inside a range, for dials and multi-position switches"
   },
+  "com.dcsinterface.streamdock.knob.selector": {
+    "Name": "DCS Mode Selector",
+    "Tooltip": "Lists all positions of a DCS switch or all buttons of a mode group and highlights the active one; rotate to change it"
+  },
+  "com.dcsinterface.streamdock.knob.keyselector": {
+    "Name": "DCS Key (Mode Selector)",
+    "Tooltip": "Lists all positions of a DCS switch or all buttons of a mode group and highlights the active one; each press selects the next"
+  },
   "Localization": {}
 }

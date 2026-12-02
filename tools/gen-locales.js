@@ -5,7 +5,7 @@ const path = require('path');
 
 const pluginDir = path.join(__dirname, '..', 'com.dcsinterface.streamdock.knob.sdPlugin');
 const UUID = 'com.dcsinterface.streamdock.knob';
-const ACTIONS = ['rotary', 'push', 'toggle', 'keypush', 'keyswitch', 'keyincrement'];
+const ACTIONS = ['rotary', 'push', 'toggle', 'keypush', 'keyswitch', 'keyincrement', 'selector', 'keyselector'];
 
 const text = {
     en: {
@@ -18,7 +18,9 @@ const text = {
             toggle: ['DCS Switch (Two-state)', 'Press the knob to flip a two-position DCS switch, based on a monitored DCS state'],
             keypush: ['DCS Key (Momentary)', 'Press the key to send press / release values to a DCS button; shows a label, a value and a lamp'],
             keyswitch: ['DCS Key (Two-state Switch)', 'Press the key to flip a two-position DCS switch, based on a monitored DCS state'],
-            keyincrement: ['DCS Key (Increment)', 'Each press steps a DCS value up (or down) inside a range, for dials and multi-position switches']
+            keyincrement: ['DCS Key (Increment)', 'Each press steps a DCS value up (or down) inside a range, for dials and multi-position switches'],
+            selector: ['DCS Mode Selector', 'Lists all positions of a DCS switch or all buttons of a mode group and highlights the active one; rotate to change it'],
+            keyselector: ['DCS Key (Mode Selector)', 'Lists all positions of a DCS switch or all buttons of a mode group and highlights the active one; each press selects the next']
         }
     },
     zh_HK: {
@@ -31,7 +33,9 @@ const text = {
             toggle: ['DCS 開關（雙態）', '按下旋鈕即依監看的 DCS 狀態切換雙位置開關'],
             keypush: ['DCS 按鍵（瞬時）', '按下按鍵即對 DCS 按鈕送出按下／放開數值，並顯示標籤、數值與燈號'],
             keyswitch: ['DCS 按鍵（雙態開關）', '按下按鍵即依監看的 DCS 狀態切換雙位置開關'],
-            keyincrement: ['DCS 按鍵（增量）', '每按一次就在範圍內遞增（或遞減）DCS 數值，適合旋鈕與多段開關']
+            keyincrement: ['DCS 按鍵（增量）', '每按一次就在範圍內遞增（或遞減）DCS 數值，適合旋鈕與多段開關'],
+            selector: ['DCS 模式選擇器', '列出 DCS 開關的所有檔位或一組模式按鈕並反白目前的選項；旋轉即可切換'],
+            keyselector: ['DCS 按鍵（模式選擇器）', '列出 DCS 開關的所有檔位或一組模式按鈕並反白目前的選項；每按一次選下一個']
         }
     },
     zh_CN: {
@@ -44,7 +48,9 @@ const text = {
             toggle: ['DCS 开关（双态）', '按下旋钮即根据监视的 DCS 状态切换双位置开关'],
             keypush: ['DCS 按键（瞬时）', '按下按键即向 DCS 按钮发送按下／松开数值，并显示标签、数值与指示灯'],
             keyswitch: ['DCS 按键（双态开关）', '按下按键即根据监视的 DCS 状态切换双位置开关'],
-            keyincrement: ['DCS 按键（增量）', '每按一次就在范围内递增（或递减）DCS 数值，适合旋钮与多段开关']
+            keyincrement: ['DCS 按键（增量）', '每按一次就在范围内递增（或递减）DCS 数值，适合旋钮与多段开关'],
+            selector: ['DCS 模式选择器', '列出 DCS 开关的所有档位或一组模式按钮并高亮当前选项；旋转即可切换'],
+            keyselector: ['DCS 按键（模式选择器）', '列出 DCS 开关的所有档位或一组模式按钮并高亮当前选项；每按一次选下一个']
         }
     }
 };

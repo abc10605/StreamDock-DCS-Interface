@@ -171,4 +171,4 @@ function createBiosActions({ plugin, bios, runtime, scheduleRender, getDocDir, t
     return { buildView, rotate, press, release, toggle };
 }
 
-module.exports = { createBiosActions };
+module.exports = { createBiosActions, identifierOk, argumentOk };

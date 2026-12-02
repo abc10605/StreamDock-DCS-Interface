@@ -55,8 +55,9 @@ const DEFAULTS = {
     }
 };
 // Key actions use the same settings as their knob counterpart: keypush = push, keyswitch = toggle, keyincrement = rotary.
-const BEHAVIOR = { keypush: 'push', keyswitch: 'toggle', keyincrement: 'rotary' };
+const BEHAVIOR = { keypush: 'push', keyswitch: 'toggle', keyincrement: 'rotary', keyselector: 'selector' };
 const KEY_DEFAULTS = { lamp_style: 'fill' };
+DEFAULTS.selector = { label: '', bios_module: '', selector_wrap: true, selector_tap: false, invert_direction: false, lamp_color: 'green' };
 const COMMAND_TITLES = {
     rotary: 'Rotation command (each tick sends the new value)',
     push: 'DCS Command',
@@ -68,7 +69,7 @@ const DEFAULT_BIOS = { group: '239.255.50.10', rxPort: 5010, txPort: 7778 };
 const actionName = () => $action.split('.').pop();
 const isKey = () => actionName() in BEHAVIOR;
 const kind = () => BEHAVIOR[actionName()] || actionName();
-const defaultsFor = () => ({ ...(DEFAULTS[kind()] || {}), ...(isKey() ? KEY_DEFAULTS : {}) });
+const defaultsFor = () => ({ ...(DEFAULTS[kind()] || {}), ...(isKey() && kind() !== 'selector' ? KEY_DEFAULTS : {}) });
 const fields = () => $('[data-key]', true);
 let pollTimer = null;
 let currentSource = 'bios';
@@ -96,7 +97,8 @@ function applyKind() {
     }
     $dom.commandTitle.textContent = (isKey() && kind() === 'rotary') ? 'Press command (each press sends the new value)' : (COMMAND_TITLES[kind()] || 'DCS Command');
     for (const label of $('[data-invert-label]', true)) {
-        label.textContent = isKey() ? 'Decrease instead of increase' : 'Invert rotation direction';
+        label.textContent = !isKey() ? 'Invert rotation direction'
+            : (kind() === 'selector' ? 'Go to the previous option instead of the next' : 'Decrease instead of increase');
     }
     $dom.pushTitle.textContent = kind() === 'rotary' ? 'Press command (optional)' : 'Press command';
 }
@@ -119,9 +121,10 @@ function fillSettings(settings) {
         else el.value = value;
         validate(el);
     }
-    currentSource = settings.source || inferSource(settings);
+    currentSource = kind() === 'selector' ? 'bios' : (settings.source || inferSource(settings));
     applyKind();
     updateMappingVisibility();
+    if (kind() === 'selector') renderSelectorItems(settings.selector_items);
 }
 
 function describeStatus(status) {

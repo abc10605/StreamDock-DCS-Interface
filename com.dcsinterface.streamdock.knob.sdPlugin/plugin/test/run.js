@@ -31,6 +31,44 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const dec = (text) => L.parseDecimal(text);
 const fmt = (text) => L.formatDecimal(dec(text));
 
+async function selectorRenderTests() {
+    const { selectorLayout, selectorHitTest, renderSelector } = require('../render');
+    const knob = { width: 176, height: 112 };
+    const key = { width: 112, height: 112 };
+    await test('selector layout: columns grow with the number of options; every cell stays inside the screen', () => {
+        const columnsOf = (count, size, titled) => new Set(selectorLayout(count, size, titled).cells.map((c) => Math.round(c.x))).size;
+        assert.equal(columnsOf(3, knob, true), 1);
+        assert.equal(columnsOf(5, knob, true), 2);
+        assert.equal(columnsOf(9, knob, true), 3);
+        for (const size of [knob, key]) {
+            for (const count of [1, 2, 3, 5, 6, 8, 9]) {
+                const { cells } = selectorLayout(count, size, true);
+                assert.equal(cells.length, count);
+                for (const c of cells) {
+                    assert.ok(c.x >= 0 && c.y >= 0 && c.x + c.w <= size.width + 0.01 && c.y + c.h <= size.height + 0.01 && c.w > 0 && c.h > 0, JSON.stringify({ count, c }));
+                }
+            }
+        }
+    });
+    await test('selector hit test finds the cell under a touch', () => {
+        const { cells } = selectorLayout(5, knob, true);
+        cells.forEach((c, i) => assert.equal(selectorHitTest(5, knob, true, c.x + c.w / 2, c.y + c.h / 2), i));
+        assert.equal(selectorHitTest(5, knob, true, -5, 10), -1);
+        assert.equal(selectorHitTest(5, knob, true, 10, 500), -1);
+        assert.equal(selectorHitTest(5, knob, true, NaN, 10), -1);
+        assert.equal(selectorHitTest(5, knob, true, 5, 3), -1, 'the title row selects nothing');
+    });
+    await test('selector rendering: all labels, one highlighted, escaping, SETUP when empty', () => {
+        const svg = (view, size) => decodeURIComponent(renderSelector(view, size).split(',').slice(1).join(','));
+        const out = svg({ title: 'HSD <MODE>', lampColor: 'amber', items: [{ label: 'ECM', active: false }, { label: 'TID', active: true }, { label: 'NAV & Co', active: false }] }, knob);
+        for (const text of ['>ECM<', '>TID<', '>NAV &amp; Co<', '>HSD &lt;MODE&gt;<']) assert.ok(out.includes(text), text);
+        assert.equal((out.match(/stroke="rgb\(255,196,64\)"/g) || []).length, 1, 'exactly one highlighted option');
+        assert.match(out, /font-weight="bold"[^>]*>TID</);
+        assert.ok(!out.includes('#') && !/<(style|filter|mask|clipPath)/.test(out));
+        assert.match(svg({ title: '', items: [] }, key), />SETUP</);
+    });
+}
+
 async function unitTests() {
     await test('decimal: exact addition and formatting', () => {
         assert.equal(L.formatDecimal(L.addDecimal(dec('0.1'), dec('0.2'))), '0.3');
@@ -200,11 +238,11 @@ function makeFakeBiosDocs() {
 // Classic DCS-BIOS frame: sync, blocks of (address, byte count, data), end-of-frame block at 0xfffe.
 const biosBlock = (address, data) => Buffer.concat([Buffer.from([address & 255, address >> 8, data.length & 255, data.length >> 8]), data]);
 const biosWord = (value) => Buffer.from([value & 255, value >> 8]);
-function biosFrame({ aircraft = 'F-TEST', knob = 0, state = 0, dial = 0, text = null, pad = 0 }) {
+function biosFrame({ aircraft = 'F-TEST', knob = 0, state = 0, dial = 0, toggle = 0, text = null, pad = 0 }) {
     const name = Buffer.alloc(24);
     name.write(aircraft);
     return Buffer.concat([Buffer.from([0x55, 0x55, 0x55, 0x55]), biosBlock(0, name), biosBlock(100, biosWord(knob << 8)),
-        biosBlock(102, biosWord(state)), biosBlock(104, biosWord(dial)),
+        biosBlock(102, biosWord(state)), biosBlock(104, biosWord(dial)), biosBlock(106, biosWord(toggle << 2)),
         ...(text ? [biosBlock(110, Buffer.from(text.padEnd(4, '\0'), 'latin1'))] : []),
         ...(pad ? [biosBlock(0x3000, Buffer.alloc(pad))] : []), biosBlock(0xfffe, biosWord(1))]);
 }
@@ -768,6 +806,93 @@ async function integrationTests(dcsRoot, biosDocDir) {
             assert.deepEqual(biosCommands.slice(from), ['BTN_SET 0\n']);
         });
 
+        await test('mode selector (knob): lists every position, highlights the active one, steps, wraps, taps', async () => {
+            const { selectorLayout } = require('../render');
+            const positions = [0, 1, 2, 3].map((i) => ({ label: `P${i}`, control: 'KNOB_SEL', arg: String(i), state_control: 'KNOB_SEL', state_value: String(i) }));
+            const settings = { bios_module: 'F-TEST', label: 'MODE', selector_items: positions };
+            const highlighted = (svg) => (svg.match(/stroke="rgb\(90,240,140\)"/g) || []).length;
+            const boldLabel = (svg) => (/font-weight="bold"[^>]*>(P\d)</.exec(svg) || [])[1];
+            appear('selector', 'SN1', settings);
+            await waitFor(() => images('SN1').length, 'selector image');
+            for (const label of ['P0', 'P1', 'P2', 'P3', 'MODE']) assert.ok(lastSvg('SN1').includes(`>${label}<`), label);
+            await sendBios(biosFrame({ knob: 1 }));
+            await waitFor(() => boldLabel(lastSvg('SN1')) === 'P1', 'P1 highlighted');
+            assert.equal(highlighted(lastSvg('SN1')), 1);
+
+            let from = biosCommands.length;
+            emit('dialRotate', 'selector', 'SN1', { ticks: 1 });
+            await waitFor(() => biosCommands.length > from, 'select next');
+            assert.deepEqual(biosCommands.slice(from), ['KNOB_SEL 2\n']);
+            await waitFor(() => boldLabel(lastSvg('SN1')) === 'P2', 'optimistic highlight');
+
+            await sleep(750);
+            await sendBios(biosFrame({ knob: 3 }));
+            await waitFor(() => boldLabel(lastSvg('SN1')) === 'P3', 'last position highlighted');
+            from = biosCommands.length;
+            emit('dialRotate', 'selector', 'SN1', { ticks: 1 });
+            await waitFor(() => biosCommands.length > from, 'wrap to the first option');
+            assert.deepEqual(biosCommands.slice(from), ['KNOB_SEL 0\n']);
+
+            emit('didReceiveSettings', 'selector', 'SN1', { settings: { ...settings, selector_wrap: false }, controller: 'Knob', width: 176, height: 112 });
+            await sleep(750);
+            from = biosCommands.length;
+            emit('dialRotate', 'selector', 'SN1', { ticks: 2 });
+            await sleep(250);
+            assert.equal(biosCommands.length, from, 'no wrap: already on the last option, nothing to send');
+            emit('dialRotate', 'selector', 'SN1', { ticks: -3 });
+            await waitFor(() => biosCommands.length > from, 'multi-tick step back');
+            assert.deepEqual(biosCommands.slice(from), ['KNOB_SEL 0\n']);
+
+            await sleep(750);
+            const cell = selectorLayout(4, { width: 176, height: 112 }, true).cells[2];
+            const tapAt = { tapPos: [cell.x + cell.w / 2, cell.y + cell.h / 2], hold: false, width: 176, height: 112 };
+            from = biosCommands.length;
+            emit('touchTap', 'selector', 'SN1', { controller: 'Knob', ...tapAt });
+            await sleep(250);
+            assert.equal(biosCommands.length, from, 'tap selection is off by default');
+            emit('didReceiveSettings', 'selector', 'SN1', { settings: { ...settings, selector_tap: true }, controller: 'Knob', width: 176, height: 112 });
+            await sleep(50);
+            emit('touchTap', 'selector', 'SN1', { controller: 'Knob', ...tapAt });
+            await waitFor(() => biosCommands.length > from, 'tap on an option');
+            assert.deepEqual(biosCommands.slice(from), ['KNOB_SEL 2\n']);
+            from = biosCommands.length;
+            emit('touchTap', 'selector', 'SN1', { controller: 'Knob', tapPos: [5000, 5000], width: 176, height: 112 });
+            await sleep(200);
+            assert.equal(biosCommands.length, from, 'a tap outside every option is ignored');
+        });
+
+        await test('mode selector (key and group of separate controls): next / previous, state from different controls', async () => {
+            const group = [
+                { label: 'BTN', control: 'BTN_SET', arg: '1', release: '0', state_control: 'BTN_SET', state_value: '1' },
+                { label: 'SW', control: 'SW_TOGGLE', arg: 'TOGGLE', state_control: 'SW_TOGGLE', state_value: '1' },
+                { label: 'POS3', control: 'KNOB_SEL', arg: '3', state_control: 'KNOB_SEL', state_value: '3' }
+            ];
+            const base = { bios_module: 'F-TEST', selector_items: group };
+            appearKey('keyselector', 'SK1', base);
+            appearKey('keyselector', 'SK2', { ...base, invert_direction: true });
+            appearKey('keyselector', 'SK3', { bios_module: 'F-TEST', selector_items: [] });
+            await waitFor(() => ['SK1', 'SK2', 'SK3'].every((c) => images(c).length), 'selector key images');
+            assert.match(lastSvg('SK1'), /<svg[^>]*width="112"[^>]*height="112"/);
+            assert.match(lastSvg('SK3'), />SETUP</);
+            await sendBios(biosFrame({ knob: 0, state: 1, toggle: 0 }));
+            const bold = (c) => (/font-weight="bold"[^>]*>([A-Z0-9]+)</.exec(lastSvg(c)) || [])[1];
+            await waitFor(() => bold('SK1') === 'BTN', 'first group member active');
+            let from = biosCommands.length;
+            emit('keyDown', 'keyselector', 'SK1', { controller: 'Keypad' });
+            await waitFor(() => biosCommands.length > from, 'next group member');
+            assert.deepEqual(biosCommands.slice(from), ['SW_TOGGLE TOGGLE\n']);
+            await sleep(750);
+            await sendBios(biosFrame({ knob: 0, state: 0, toggle: 1 }));
+            await waitFor(() => bold('SK1') === 'SW', 'second group member active');
+            from = biosCommands.length;
+            emit('keyDown', 'keyselector', 'SK2', { controller: 'Keypad' });
+            await waitFor(() => biosCommands.length >= from + 2, 'previous group member and its release');
+            assert.deepEqual(biosCommands.slice(from), ['BTN_SET 1\n', 'BTN_SET 0\n']);
+            const alertsBefore = alerts('SK3');
+            emit('keyDown', 'keyselector', 'SK3', { controller: 'Keypad' });
+            await waitFor(() => alerts('SK3') === alertsBefore + 1, 'alert for a selector without options');
+        });
+
         await test('default source is DCS-BIOS; settings without a source but with ExportScript IDs stay ExportScript', async () => {
             appear('push', 'S1', { bios_module: 'F-TEST', bios_control: 'BTN_SET' });
             appear('push', 'S2', { device_id: '12', button_id: '3280' });
@@ -839,6 +964,7 @@ async function integrationTests(dcsRoot, biosDocDir) {
 
 (async () => {
     await unitTests();
+    await selectorRenderTests();
     const dcsRoot = await lookupTests();
     const biosDocDir = await biosTests();
     await integrationTests(dcsRoot, biosDocDir);

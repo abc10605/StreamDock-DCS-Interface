@@ -25,6 +25,19 @@ plugin is no longer needed for keys either:
 | **DCS Key (Two-state Switch)** | On key up sends the value for the current monitored state | Label, lamp |
 | **DCS Key (Increment)** | Each press steps the value up (or down, with *Decrease instead of increase*) inside min/max | Label, value, range bar, lamp |
 
+**Mode selector** (DCS-BIOS only), for multi-position switches and groups of mode buttons (HSD MODE, DISP MODE, ...):
+
+| Action | Control | Screen |
+|---|---|---|
+| **DCS Mode Selector** (knob) | Rotate steps to the next / previous option (wrap or stop at the ends, *Invert*, several ticks at once). Optional, experimental *Tap an option on the screen* (`touchTap`; the coordinates are logged as `selector touchTap`) | Title and **every option**, the active one highlighted |
+| **DCS Key (Mode Selector)** | Each press selects the next option (*Go to the previous option instead* for a second key) | Same list on the key |
+
+An option is `label`, the command sent (`control` + `arg`, plus an optional `release` argument sent 80 ms later for
+momentary buttons) and the state it is active at (`state_control` = `state_value`, read live from DCS-BIOS). In the
+Property Inspector, the DCS-BIOS Lookup builds the list: **Create from positions** for one multi-position control
+(e.g. `PLT_HSD_DIS_MODE`: ECM / TID / NAV), or **Add as option** once per button of a group (e.g.
+`PLT_HUD_MODE_TAKEOFF`, `_CRUISE`, `_LAND`). Up to 12 options; columns are added as the list grows.
+
 The lamp can be a small indicator (default on knobs) or light up the **whole screen** (default on keys), in green,
 amber, red or white (*Display > Lamp style / Lamp color*). Original plugin equivalents: momentary button with lamp and
 the UFC / text display buttons = *Key (Momentary)* (value text from a DCS ID or BIOS control, with mapping); switch input

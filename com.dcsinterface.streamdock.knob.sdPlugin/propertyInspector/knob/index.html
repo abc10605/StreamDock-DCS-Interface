@@ -19,7 +19,7 @@
             </select>
         </section>
 
-        <section data-for="rotary push toggle" data-src="bios" class="mb-3">
+        <section data-for="rotary push toggle selector" data-src="bios" class="mb-3">
             <details id="biosDetails">
                 <summary class="text-info fw-bold">DCS-BIOS Lookup (auto-fill)</summary>
                 <div class="mt-2">
@@ -41,6 +41,51 @@
                     <div id="bkResult" class="form-text mt-1"></div>
                 </div>
             </details>
+        </section>
+
+        <section data-for="selector" class="mb-3">
+            <h6 class="text-info">Mode selector</h6>
+            <div class="form-text mb-2">
+                One selector lists every option and highlights the active one. Use the DCS-BIOS Lookup above:
+                <b>Create from positions</b> for a single multi-position switch, or <b>Add as option</b> once for
+                every button of a mode group.
+            </div>
+            <div class="row g-2 mb-2">
+                <div class="col-4">
+                    <label class="form-label mb-0">Module</label>
+                    <input type="text" class="form-control form-control-sm" data-key="bios_module" data-type="text" placeholder="e.g. F-14" autocomplete="off">
+                </div>
+                <div class="col-8">
+                    <label class="form-label mb-0">Title</label>
+                    <input type="text" class="form-control form-control-sm" data-key="label" placeholder="e.g. HSD MODE" autocomplete="off">
+                </div>
+            </div>
+            <label class="form-label mb-0">Options (shown label, argument sent, active when the state control equals)</label>
+            <div id="selItems" class="mb-1"></div>
+            <div id="selEmpty" class="form-text mb-2">No options yet.</div>
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="selWrap" data-key="selector_wrap" data-type="check">
+                <label class="form-check-label" for="selWrap">Wrap around at the ends</label>
+            </div>
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="selInvert" data-key="invert_direction" data-type="check">
+                <label class="form-check-label" for="selInvert" data-invert-label>Invert rotation direction</label>
+            </div>
+            <div class="form-check" data-hide-for-key="selector">
+                <input class="form-check-input" type="checkbox" id="selTap" data-key="selector_tap" data-type="check">
+                <label class="form-check-label" for="selTap">Tap an option on the screen to select it (experimental)</label>
+            </div>
+            <div class="row g-2 mt-1">
+                <div class="col-6">
+                    <label class="form-label mb-0">Highlight color</label>
+                    <select class="form-select form-select-sm" data-key="lamp_color">
+                        <option value="green">Green</option>
+                        <option value="amber">Amber</option>
+                        <option value="red">Red</option>
+                        <option value="white">White</option>
+                    </select>
+                </div>
+            </div>
         </section>
 
         <section data-for="rotary push toggle" data-src="exportscript" class="mb-3">
@@ -338,6 +383,7 @@
     <script src="index.js"></script>
     <script src="lookup.js"></script>
     <script src="bios-lookup.js"></script>
+    <script src="selector.js"></script>
 </body>
 
 <style>

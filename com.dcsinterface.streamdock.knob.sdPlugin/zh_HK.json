@@ -26,5 +26,13 @@
     "Name": "DCS 按鍵（增量）",
     "Tooltip": "每按一次就在範圍內遞增（或遞減）DCS 數值，適合旋鈕與多段開關"
   },
+  "com.dcsinterface.streamdock.knob.selector": {
+    "Name": "DCS 模式選擇器",
+    "Tooltip": "列出 DCS 開關的所有檔位或一組模式按鈕並反白目前的選項；旋轉即可切換"
+  },
+  "com.dcsinterface.streamdock.knob.keyselector": {
+    "Name": "DCS 按鍵（模式選擇器）",
+    "Tooltip": "列出 DCS 開關的所有檔位或一組模式按鈕並反白目前的選項；每按一次選下一個"
+  },
   "Localization": {}
 }

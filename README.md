@@ -4,11 +4,12 @@ DCS World cockpit controls on the **knobs and keys** of a Mirabox N4 Pro (Stream
 DCS-BIOS. It continues [enertial/streamdeck-dcs-interface](https://github.com/enertial/streamdeck-dcs-interface),
 whose actions are keys only and cannot be placed on a knob.
 
-- **6 actions**: rotary (increment), push (momentary) and two-state switch for knobs; momentary, two-state switch and
-  increment for keys. Label, value text, range bar and a lamp (small indicator or whole screen) are drawn on the
-  knob screen / key.
-- **Two data sources per action**: DCS-ExportScript (Device / Button / DCS IDs) or DCS-BIOS (control names; selectors
-  step with `INC` / `DEC`, selector positions are shown by name).
+- **8 actions**: rotary (increment), push (momentary), two-state switch and **mode selector** for knobs; momentary,
+  two-state switch, increment and mode selector for keys. Label, value text, range bar and a lamp (small indicator or
+  whole screen) are drawn on the knob screen / key. The mode selector lists every position of a switch (or every
+  button of a mode group) and highlights the active one.
+- **Two data sources per action**: DCS-BIOS (control names; the default; selectors step with `INC` / `DEC`, positions
+  are shown by name) or DCS-ExportScript (Device / Button / DCS IDs). The mode selector is DCS-BIOS only.
 - **ID Lookup with auto-fill** for both sources, inside the Property Inspector: DCS install and DCS-BIOS
   documentation are found automatically, the module of the running aircraft is selected, and one button fills the
   action. Works for the Heatblur F-14 / F-14BU too.
