@@ -107,6 +107,26 @@ function mapValue(entries, rawValue) {
     return '';
 }
 
+// Display scaling: a number in [scale_in_min, scale_in_max] shown as [scale_out_min, scale_out_max] with a number of
+// decimals and a unit, e.g. a DCS-BIOS analog value 0..65535 as degrees 0..360. Returns null when scaling is off, set
+// up wrongly, or the value is not a number (the caller then falls back to the normal text).
+function scaleText(s, raw) {
+    if (!s || !s.scale_enabled) return null;
+    const num = (input) => (String(input ?? '').trim() === '' ? NaN : Number(input));
+    const [inMin, inMax, outMin, outMax, value] = [s.scale_in_min, s.scale_in_max, s.scale_out_min, s.scale_out_max, raw].map(num);
+    if (![inMin, inMax, outMin, outMax, value].every(Number.isFinite) || inMin === inMax) return null;
+    const decimals = Math.min(4, Math.max(0, Math.trunc(Number(s.scale_decimals)) || 0));
+    const factor = 10 ** decimals;
+    const round = (n) => Math.round(n * factor) / factor;
+    let out = round(outMin + ((value - inMin) / (inMax - inMin)) * (outMax - outMin));
+    if (s.scale_wrap && outMin !== outMax) {
+        const low = Math.min(outMin, outMax);
+        const span = Math.abs(outMax - outMin);
+        out = round(low + ((((out - low) % span) + span) % span));
+    }
+    return `${(Object.is(out, -0) ? 0 : out).toFixed(decimals)}${String(s.scale_suffix ?? '').slice(0, 6)}`;
+}
+
 function isInteger(text) {
     return /^\s*[+-]?\d+\s*$/.test(String(text ?? ''));
 }
@@ -127,5 +147,5 @@ function parseExportPacket(message) {
 module.exports = {
     parseDecimal, addDecimal, compareDecimal, formatDecimal, toNumber,
     stepWithinRange, applyTicks, fractionInRange,
-    evaluateLamp, parseMapping, mapValue, isInteger, parseExportPacket
+    evaluateLamp, parseMapping, mapValue, scaleText, isInteger, parseExportPacket
 };

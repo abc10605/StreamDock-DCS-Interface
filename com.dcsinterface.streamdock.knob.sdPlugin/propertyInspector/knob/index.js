@@ -27,6 +27,9 @@ const DISPLAY_DEFAULTS = {
     dcs_id_string_monitor: '',
     string_monitor_passthrough_check: true,
     string_monitor_mapping: '',
+    scale_enabled: false,
+    scale_in_min: '0', scale_in_max: '65535', scale_out_min: '0', scale_out_max: '360',
+    scale_decimals: '0', scale_suffix: '°', scale_wrap: false,
     dcs_id_compare_monitor: '',
     dcs_id_compare_condition: 'GREATER_THAN',
     dcs_id_comparison_value: '0',
@@ -221,7 +224,7 @@ for (const el of fields()) {
             else other.value = el.value;
         }
         if (key === 'string_monitor_passthrough_check') updateMappingVisibility();
-        if (key === 'second_press_enabled' || key === 'label_only') applyKind();
+        if (['second_press_enabled', 'label_only', 'scale_enabled'].includes(key)) applyKind();
         if (key === 'source') {
             currentSource = el.value;
             applyKind();
@@ -247,6 +250,14 @@ $dom.applyConn.on('click', () => {
     });
     $dom.status.textContent = 'Applying...';
 });
+
+const SCALE_PRESETS = {
+    degrees: { scale_in_min: '0', scale_in_max: '65535', scale_out_min: '0', scale_out_max: '360', scale_decimals: '0', scale_suffix: '°', scale_wrap: true },
+    percent: { scale_in_min: '0', scale_in_max: '65535', scale_out_min: '0', scale_out_max: '100', scale_decimals: '0', scale_suffix: '%', scale_wrap: false }
+};
+for (const button of $('[data-scale-preset]', true)) {
+    button.addEventListener('click', () => setValues(SCALE_PRESETS[button.dataset.scalePreset]));
+}
 
 $dom.resetDcs.on('click', () => $websocket.sendToPlugin({ cmd: 'reset' }));
 $dom.showValues.on('click', () => $websocket.sendToPlugin({ cmd: 'values' }));

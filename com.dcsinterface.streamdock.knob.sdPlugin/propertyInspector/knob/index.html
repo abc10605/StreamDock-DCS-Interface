@@ -372,6 +372,49 @@
                     <label class="form-label mb-0">Map value to text</label>
                     <textarea class="form-control form-control-sm" rows="2" data-key="string_monitor_mapping" placeholder="0.0=OFF,0.1=NAV,0.2=ARM"></textarea>
                 </div>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="scaleOn" data-key="scale_enabled" data-type="check">
+                    <label class="form-check-label" for="scaleOn">Scale the number (e.g. 0..65535 shown as degrees)</label>
+                </div>
+                <div data-needs="scale_enabled" class="mb-2">
+                    <div class="d-flex gap-1 mb-1">
+                        <button type="button" class="btn btn-sm btn-secondary" data-scale-preset="degrees">0..65535 to 0..360 °</button>
+                        <button type="button" class="btn btn-sm btn-secondary" data-scale-preset="percent">0..65535 to 0..100 %</button>
+                    </div>
+                    <div class="row g-2 mb-1">
+                        <div class="col-3">
+                            <label class="form-label mb-0">Input min</label>
+                            <input type="text" class="form-control form-control-sm" data-key="scale_in_min" data-type="number" placeholder="0" autocomplete="off">
+                        </div>
+                        <div class="col-3">
+                            <label class="form-label mb-0">Input max</label>
+                            <input type="text" class="form-control form-control-sm" data-key="scale_in_max" data-type="number" placeholder="65535" autocomplete="off">
+                        </div>
+                        <div class="col-3">
+                            <label class="form-label mb-0">Shown min</label>
+                            <input type="text" class="form-control form-control-sm" data-key="scale_out_min" data-type="number" placeholder="0" autocomplete="off">
+                        </div>
+                        <div class="col-3">
+                            <label class="form-label mb-0">Shown max</label>
+                            <input type="text" class="form-control form-control-sm" data-key="scale_out_max" data-type="number" placeholder="360" autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-1">
+                        <div class="col-6">
+                            <label class="form-label mb-0">Decimals</label>
+                            <input type="text" class="form-control form-control-sm" data-key="scale_decimals" placeholder="0" autocomplete="off">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label mb-0">Unit</label>
+                            <input type="text" class="form-control form-control-sm" data-key="scale_suffix" data-type="text" placeholder="e.g. °" autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="scaleWrap" data-key="scale_wrap" data-type="check">
+                        <label class="form-check-label" for="scaleWrap">Wrap at the shown max (headings: 360 is shown as 0)</label>
+                    </div>
+                    <div class="form-text">Shown = shown min + (value - input min) / (input max - input min) x (shown max - shown min). Used for the knob's own value and for the value control; it replaces the mapping above.</div>
+                </div>
             </div>
             <div class="row g-2 mb-2">
                 <div class="col-6">

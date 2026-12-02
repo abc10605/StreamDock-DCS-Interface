@@ -146,6 +146,29 @@ async function unitTests() {
         assert.equal(L.mapValue(map, 'AUTO'), 'A');
         assert.equal(L.mapValue(map, '9'), '');
     });
+    await test('scaling: 0..65535 as degrees / percent, decimals, wrap, and every way it can be switched off', () => {
+        const deg = { scale_enabled: true, scale_in_min: '0', scale_in_max: '65535', scale_out_min: '0', scale_out_max: '360', scale_decimals: '0', scale_suffix: '°', scale_wrap: false };
+        assert.equal(L.scaleText(deg, 0), '0°');
+        assert.equal(L.scaleText(deg, 32768), '180°');
+        assert.equal(L.scaleText(deg, '16384'), '90°');
+        assert.equal(L.scaleText(deg, 65535), '360°', 'without wrap the top of the range is the shown max');
+        assert.equal(L.scaleText({ ...deg, scale_wrap: true }, 65535), '0°', 'wrap: 360 is shown as 0');
+        assert.equal(L.scaleText({ ...deg, scale_wrap: true }, 65500), '0°', '359.8 rounds to 360 and wraps');
+        assert.equal(L.scaleText({ ...deg, scale_wrap: true, scale_decimals: '1' }, 65500), '359.8°');
+        assert.equal(L.scaleText({ ...deg, scale_decimals: '2' }, 1), '0.01°');
+        assert.equal(L.scaleText({ ...deg, scale_out_max: '100', scale_suffix: '%' }, 49151), '75%');
+        assert.equal(L.scaleText({ ...deg, scale_in_max: '1', scale_suffix: '' }, '0.5'), '180', 'ExportScript style 0..1 input, text value, no unit');
+        assert.equal(L.scaleText({ ...deg, scale_out_min: '-180', scale_out_max: '180', scale_decimals: '0' }, 0), '-180°');
+        assert.equal(L.scaleText({ ...deg, scale_out_min: '-90', scale_out_max: '90' }, 32768), '0°', 'no negative zero');
+        assert.equal(L.scaleText({ ...deg, scale_decimals: '9' }, 1), '0.0055°', 'at most 4 decimals');
+        for (const off of [{ scale_enabled: false }, { scale_in_min: '5', scale_in_max: '5' }, { scale_out_max: '' }, { scale_in_max: 'abc' }]) {
+            assert.equal(L.scaleText({ ...deg, ...off }, 100), null, JSON.stringify(off));
+        }
+        assert.equal(L.scaleText(deg, 'ABC'), null, 'text is not scaled');
+        assert.equal(L.scaleText(deg, ''), null);
+        assert.equal(L.scaleText(deg, undefined), null);
+        assert.equal(L.scaleText(undefined, 1), null);
+    });
     await test('ExportScript packet parsing', () => {
         assert.deepEqual(L.parseExportPacket('header*761=1:765=2.00:2026=TEXT_STR:2027=4\n'),
             [['761', '1'], ['765', '2.00'], ['2026', 'TEXT_STR'], ['2027', '4']]);
@@ -946,6 +969,30 @@ async function integrationTests(dcsRoot, biosDocDir) {
             assert.equal(alerts('LB1') + alerts('LB2'), alertsBefore);
             emit('didReceiveSettings', 'label', 'LB2', { settings: { label: 'NEW TEXT' }, controller: 'Knob', width: 176, height: 112 });
             await waitFor(() => lastSvg('LB2').includes('>NEW TEXT<'), 'redrawn label');
+        });
+
+        await test('scaling shows analog values as degrees / percent (DCS-BIOS and ExportScript, knob and key)', async () => {
+            const deg = { scale_enabled: true, scale_wrap: true, scale_suffix: '°' };
+            appear('rotary', 'SC1', { source: 'bios', bios_module: 'F-TEST', bios_control: 'DIAL_VAR', label: 'HDG', ...deg });
+            appear('rotary', 'SC2', { source: 'bios', bios_module: 'F-TEST', bios_control: 'DIAL_VAR', label: 'RAW' });
+            appearKey('keypush', 'SC3', { source: 'bios', bios_module: 'F-TEST', bios_control: 'BTN_SET', bios_value_control: 'DIAL_VAR', label: 'PCT',
+                scale_enabled: true, scale_out_max: '100', scale_suffix: '%' });
+            appearKey('keypush', 'SC4', { source: 'bios', bios_module: 'F-TEST', bios_control: 'BTN_SET', bios_value_control: 'KNOB_SEL', label: 'SEL', ...deg });
+            appear('rotary', 'SC5', { device_id: '25', button_id: '3001', dcs_id_increment_monitor: '580', increment_value: '0.1', increment_min: '0', increment_max: '1', label: 'ES',
+                scale_enabled: true, scale_in_max: '1', scale_out_max: '360', scale_suffix: '°' });
+            appearKey('keypush', 'SC6', { device_id: '12', button_id: '3296', dcs_id_string_monitor: '581', label: 'TXT', ...deg });
+            await waitFor(() => ['SC1', 'SC2', 'SC3', 'SC4', 'SC5', 'SC6'].every((c) => images(c).length), 'SC images');
+            await sendBios(biosFrame({ knob: 2, dial: 32768 }));
+            await waitFor(() => lastSvg('SC2').includes('>32768<'), 'raw value without scaling');
+            await waitFor(() => lastSvg('SC1').includes('>180°<'), 'dial value as degrees');
+            await waitFor(() => lastSvg('SC3').includes('>50%<'), 'value control as percent');
+            await waitFor(() => lastSvg('SC4').includes('>0°<') && !lastSvg('SC4').includes('>2<'), 'a selector value (2 of 65535) is scaled too when asked');
+            sendState('H*580=0.5:581=ABC');
+            await waitFor(() => lastSvg('SC5').includes('>180°<'), 'ExportScript rotary value as degrees');
+            await waitFor(() => lastSvg('SC6').includes('>ABC<'), 'text from ExportScript is not scaled');
+            sendState('H*581=0.25');
+            await waitFor(() => lastSvg('SC6').includes('>0°<') && !lastSvg('SC6').includes('0.25'), 'a numeric text value is scaled');
+            assert.ok(!lastSvg('SC1').includes('#'));
         });
 
         await test('label_only: the label replaces the value text on push / switch (key and knob), lamp and warnings stay', async () => {

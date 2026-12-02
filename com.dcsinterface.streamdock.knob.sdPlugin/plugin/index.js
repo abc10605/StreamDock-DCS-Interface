@@ -25,6 +25,9 @@ const DISPLAY_DEFAULTS = {
     dcs_id_string_monitor: '',
     string_monitor_passthrough_check: true,
     string_monitor_mapping: '',
+    scale_enabled: false, // show a number scaled, e.g. 0..65535 as 0..360 degrees (see logic.scaleText)
+    scale_in_min: '0', scale_in_max: '65535', scale_out_min: '0', scale_out_max: '360',
+    scale_decimals: '0', scale_suffix: '°', scale_wrap: false,
     dcs_id_compare_monitor: '',
     dcs_id_compare_condition: 'GREATER_THAN',
     dcs_id_comparison_value: '0',
@@ -115,6 +118,8 @@ function lampState(s) {
 }
 
 function translateValue(s, raw) {
+    const scaled = L.scaleText(s, raw);
+    if (scaled !== null) return scaled;
     if (s.string_monitor_passthrough_check !== false) return String(raw);
     return L.mapValue(L.parseMapping(s.string_monitor_mapping), raw) || String(raw);
 }

@@ -45,6 +45,8 @@ function createBiosActions({ plugin, bios, runtime, scheduleRender, getDocDir, t
         }
         const value = currentInteger(context, c);
         if (value === undefined) return '--';
+        const scaled = L.scaleText(s, value);
+        if (scaled !== null) return scaled;
         if (s.string_monitor_passthrough_check === false) return translateValue(s, value);
         return c.positions && c.positions[value] !== undefined ? String(c.positions[value]) : String(value);
     }

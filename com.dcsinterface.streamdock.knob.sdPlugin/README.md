@@ -32,6 +32,22 @@ is split into two lines when that makes the text clearly larger (`MASTER ARM` ->
 `SET STATE ID`) is still shown instead of the label so a half-configured button is not mistaken for a working one.
 Setting: `label_only`.
 
+**Scaling a number** (*Display > Scale the number*, all knob and key actions that show a value): DCS-BIOS analog
+controls report a raw 0..65535, which says little on a screen. With scaling on, `shown = shown min + (value - input min) /
+(input max - input min) x (shown max - shown min)`, rounded to *Decimals* (0-4) and followed by a *Unit*. The buttons
+*0..65535 to 0..360 °* and *0..65535 to 0..100 %* fill the fields. *Wrap at the shown max* makes a heading of 360 appear as
+0. It applies to the knob's own value and to the *Value control* / *Value DCS ID*, for both data sources (ExportScript
+values are usually 0..1: set *Input max* to 1), replaces the mapping, and leaves text values (for example `ABC`)
+untouched. Settings: `scale_enabled`, `scale_in_min`, `scale_in_max`, `scale_out_min`, `scale_out_max`,
+`scale_decimals`, `scale_suffix`, `scale_wrap`.
+
+Which controls fit degrees: continuously turning dials (`analog_dial`, `multiturn`; in the F-14 `PLT_HSD_KNOB_HDG` and
+`PLT_HSD_KNOB_CRS`) cover 0..65535 per turn. Dials with stops (`limited_dial`, e.g. volume or brightness) are a position
+along the knob's travel, so use the percent preset. Some controls already report degrees as a plain number (F-14
+`HSD_MAN_CRS`, `HSD_TACAN_CRS`, and `HDG_DEG` in CommonData): use them as the value control without scaling. The
+rotary's step is in raw units too: DCS-BIOS suggests 3200 per tick (about 17.6 degrees); enter *Step size per tick* 182
+for about 1 degree.
+
 **Release is off by default.** A button is normally tapped, not held, so *Value when released* starts empty and nothing is
 sent on release. Enter a value (e.g. `0`) and it is sent on release; clear it to turn the release off again. This applies to
 DCS Push, DCS Key (Momentary) and the optional press command of the rotary, for both data sources. (The old *Do not send
