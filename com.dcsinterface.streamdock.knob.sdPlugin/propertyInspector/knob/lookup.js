@@ -194,7 +194,6 @@ function fillPress(row) {
             : { device_id: idValue(row.deviceId), button_id: idValue(row.button) }),
         press_value: numText(row.value),
         release_value: releaseValue(row),
-        disable_release_check: false,
         ...(rotary ? {} : labelValues(row))
     };
     return `Press command filled (${setValues(values).length} fields).`;

@@ -31,11 +31,12 @@ const DISPLAY_DEFAULTS = {
     lamp_style: 'dot', // 'dot' (small indicator) or 'fill' (the whole screen lights up)
     lamp_color: 'green'
 };
-const PUSH_VALUES = { press_value: '1', release_value: '0', disable_release_check: false };
+// An empty release value sends nothing on release. disable_release_check is the older way to say that; still honoured.
+const PUSH_VALUES = { press_value: '1', release_value: '', disable_release_check: false };
 // source: 'bios' (DCS-BIOS control names, the default) or 'exportscript' (Device/Button/DCS IDs). It has no stored
 // default: settings saved before DCS-BIOS existed have no `source`, and those with ExportScript IDs stay ExportScript.
 const BIOS_COMMON = { bios_module: '', bios_control: '', bios_value_control: '', bios_state_control: '' };
-const BIOS_PUSH = { bios_press_arg: '1', bios_release_arg: '0' };
+const BIOS_PUSH = { bios_press_arg: '1', bios_release_arg: '' };
 // Push / key: every second press sends these instead (on / off). Empty release = nothing on the second release.
 const SECOND_PRESS = {
     second_press_enabled: false, second_press_value: '0', second_release_value: '',

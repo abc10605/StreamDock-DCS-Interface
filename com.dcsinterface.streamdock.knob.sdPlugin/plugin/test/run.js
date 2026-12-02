@@ -379,7 +379,7 @@ async function integrationTests(dcsRoot, biosDocDir) {
         const rotary = {
             device_id: '25', button_id: '3001', dcs_id_increment_monitor: '400',
             increment_value: '0.1', increment_min: '0', increment_max: '1', label: 'HDG',
-            push_enabled: true, push_device_id: '25', push_button_id: '3002'
+            push_enabled: true, push_device_id: '25', push_button_id: '3002', release_value: '0'
         };
 
         await test('registers and draws the knob screen on willAppear', async () => {
@@ -624,10 +624,10 @@ async function integrationTests(dcsRoot, biosDocDir) {
             assert.equal(listening, true, 'bios link is listening');
 
             const base = { source: 'bios', bios_module: 'F-TEST' };
-            appear('rotary', 'BR1', { ...base, bios_control: 'KNOB_SEL', label: 'SEL', push_enabled: true, bios_push_control: 'BTN_SET' });
+            appear('rotary', 'BR1', { ...base, bios_control: 'KNOB_SEL', label: 'SEL', push_enabled: true, bios_push_control: 'BTN_SET', bios_release_arg: '0' });
             appear('rotary', 'BR2', { ...base, bios_control: 'DIAL_VAR' });
             appear('rotary', 'BR3', { ...base, bios_control: 'NO_SUCH_CONTROL' });
-            appear('push', 'BP1', { ...base, bios_control: 'BTN_SET', bios_value_control: 'DISP', label: 'MSG' });
+            appear('push', 'BP1', { ...base, bios_control: 'BTN_SET', bios_release_arg: '0', bios_value_control: 'DISP', label: 'MSG' });
             appear('toggle', 'BT1', { ...base, bios_control: 'BTN_SET', bios_state_control: 'LED_STATE', bios_first_arg: '1', bios_second_arg: '0' });
             await waitFor(() => ['BR1', 'BR2', 'BR3', 'BP1', 'BT1'].every((c) => images(c).length), 'initial BIOS images');
             assert.match(lastSvg('BR3'), />SETUP</);
@@ -661,7 +661,7 @@ async function integrationTests(dcsRoot, biosDocDir) {
             await waitFor(() => biosCommands.length > from, 'set_state command with cycling');
             assert.deepEqual(biosCommands.slice(from), ['KNOB_SEL 0\n']);
 
-            emit('didReceiveSettings', 'rotary', 'BR1', { settings: { ...base, bios_control: 'KNOB_SEL', label: 'SEL', push_enabled: true, bios_push_control: 'BTN_SET' },
+            emit('didReceiveSettings', 'rotary', 'BR1', { settings: { ...base, bios_control: 'KNOB_SEL', label: 'SEL', push_enabled: true, bios_push_control: 'BTN_SET', bios_release_arg: '0' },
                 controller: 'Knob', width: 176, height: 112 });
             from = biosCommands.length;
             emit('dialDown', 'rotary', 'BR1', { controller: 'Knob' });
@@ -726,7 +726,7 @@ async function integrationTests(dcsRoot, biosDocDir) {
         const LIT_GREEN_BG = 'rgb(24,96,52)';
 
         await test('key actions (ExportScript): momentary key with a lamp that lights the whole key', async () => {
-            appearKey('keypush', 'K1', { device_id: '12', button_id: '3280', label: 'MC', dcs_id_compare_monitor: '540' });
+            appearKey('keypush', 'K1', { device_id: '12', button_id: '3280', release_value: '0', label: 'MC', dcs_id_compare_monitor: '540' });
             await waitFor(() => images('K1').length, 'K1 image');
             assert.match(lastSvg('K1'), /<svg[^>]*width="112"[^>]*height="112"/);
             assert.match(lastSvg('K1'), />MC</);
@@ -797,7 +797,7 @@ async function integrationTests(dcsRoot, biosDocDir) {
 
         await test('key actions (DCS-BIOS): momentary, switch with whole-key lamp, and INC per press', async () => {
             const base = { source: 'bios', bios_module: 'F-TEST' };
-            appearKey('keypush', 'KB1', { ...base, bios_control: 'BTN_SET', label: 'BTN' });
+            appearKey('keypush', 'KB1', { ...base, bios_control: 'BTN_SET', bios_release_arg: '0', label: 'BTN' });
             appearKey('keyswitch', 'KB2', { ...base, bios_control: 'BTN_SET', bios_state_control: 'LED_STATE', bios_first_arg: '1', bios_second_arg: '0', lamp_color: 'red' });
             appearKey('keyincrement', 'KB3', { ...base, bios_control: 'KNOB_SEL', label: 'SEL' });
             await waitFor(() => ['KB1', 'KB2', 'KB3'].every((c) => images(c).length), 'BIOS key images');
@@ -929,8 +929,40 @@ async function integrationTests(dcsRoot, biosDocDir) {
             await waitFor(() => lastSvg('LB2').includes('>NEW TEXT<'), 'redrawn label');
         });
 
+        await test('release is off by default and turns on when a release value is entered (ExportScript and DCS-BIOS, key and knob)', async () => {
+            appearKey('keypush', 'KR1', { device_id: '12', button_id: '3282' });
+            appearKey('keypush', 'KR2', { source: 'bios', bios_module: 'F-TEST', bios_control: 'BTN_SET' });
+            appear('push', 'KR3', { device_id: '12', button_id: '3283' });
+            await waitFor(() => ['KR1', 'KR2', 'KR3'].every((c) => images(c).length), 'KR images');
+            let from = cmdIndex();
+            let biosFrom = biosCommands.length;
+            emit('keyDown', 'keypush', 'KR1', { controller: 'Keypad' });
+            emit('keyUp', 'keypush', 'KR1', { controller: 'Keypad' });
+            emit('keyDown', 'keypush', 'KR2', { controller: 'Keypad' });
+            emit('keyUp', 'keypush', 'KR2', { controller: 'Keypad' });
+            emit('dialDown', 'push', 'KR3', { controller: 'Knob' });
+            emit('dialUp', 'push', 'KR3', { controller: 'Knob' });
+            assert.deepEqual(await nextCommands(from, 2), ['C12,3282,1', 'C12,3283,1']);
+            await waitFor(() => biosCommands.length > biosFrom, 'BIOS press');
+            await sleep(300);
+            assert.equal(commands.length, from + 2, 'no release value was sent to ExportScript');
+            assert.deepEqual(biosCommands.slice(biosFrom), ['BTN_SET 1\n'], 'no release argument was sent to DCS-BIOS');
+            emit('didReceiveSettings', 'keypush', 'KR1', { settings: { device_id: '12', button_id: '3282', release_value: '0' }, controller: 'Keypad', width: 112, height: 112 });
+            emit('didReceiveSettings', 'keypush', 'KR2', { settings: { source: 'bios', bios_module: 'F-TEST', bios_control: 'BTN_SET', bios_release_arg: '0' }, controller: 'Keypad', width: 112, height: 112 });
+            await sleep(100);
+            from = cmdIndex();
+            biosFrom = biosCommands.length;
+            emit('keyDown', 'keypush', 'KR1', { controller: 'Keypad' });
+            emit('keyUp', 'keypush', 'KR1', { controller: 'Keypad' });
+            emit('keyDown', 'keypush', 'KR2', { controller: 'Keypad' });
+            emit('keyUp', 'keypush', 'KR2', { controller: 'Keypad' });
+            assert.deepEqual(await nextCommands(from, 2), ['C12,3282,1', 'C12,3282,0']);
+            await waitFor(() => biosCommands.length >= biosFrom + 2, 'BIOS press and release');
+            assert.deepEqual(biosCommands.slice(biosFrom, biosFrom + 2), ['BTN_SET 1\n', 'BTN_SET 0\n']);
+        });
+
         await test('second press (ExportScript key): alternates press / second values, lamp and label follow the presses', async () => {
-            appearKey('keypush', 'KL1', { device_id: '12', button_id: '3281', label: 'ARM', second_label: 'SAFE', second_press_enabled: true,
+            appearKey('keypush', 'KL1', { device_id: '12', button_id: '3281', release_value: '0', label: 'ARM', second_label: 'SAFE', second_press_enabled: true,
                 second_press_value: '-1', second_release_value: '' });
             await waitFor(() => images('KL1').length, 'KL1 image');
             assert.ok(lastSvg('KL1').includes('>ARM<') && !lastSvg('KL1').includes(LIT_GREEN_BG));
@@ -951,7 +983,7 @@ async function integrationTests(dcsRoot, biosDocDir) {
         });
 
         await test('second press (DCS-BIOS key): the real state decides which command is next', async () => {
-            appearKey('keypush', 'KL2', { source: 'bios', bios_module: 'F-TEST', bios_control: 'BTN_SET', bios_state_control: 'LED_STATE', label: 'LED',
+            appearKey('keypush', 'KL2', { source: 'bios', bios_module: 'F-TEST', bios_control: 'BTN_SET', bios_state_control: 'LED_STATE', label: 'LED', bios_release_arg: '0',
                 second_press_enabled: true, bios_second_press_arg: '0', bios_second_release_arg: '' });
             await waitFor(() => images('KL2').length, 'KL2 image');
             await sendBios(biosFrame({ state: 2 }));

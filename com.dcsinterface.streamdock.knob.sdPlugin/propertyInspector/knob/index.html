@@ -173,13 +173,10 @@
                 </div>
                 <div class="col">
                     <label class="form-label mb-0">Argument when released</label>
-                    <input type="text" class="form-control form-control-sm" data-key="bios_release_arg" data-type="text" placeholder="0" autocomplete="off">
+                    <input type="text" class="form-control form-control-sm" data-key="bios_release_arg" data-type="text" placeholder="Empty: nothing" autocomplete="off">
                 </div>
             </div>
-            <div class="form-check">
-                <input class="form-check-input" type="checkbox" id="biosNoRelease" data-key="disable_release_check" data-type="check">
-                <label class="form-check-label" for="biosNoRelease">Do not send anything on release</label>
-            </div>
+            <div class="form-text">Leave the release argument empty to send nothing when the button is released (a tap). Enter one (e.g. 0) to send it on release.</div>
             <div data-for="push" class="mt-2">
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" id="biosSecond" data-key="second_press_enabled" data-type="check">
@@ -283,13 +280,10 @@
                 </div>
                 <div class="col">
                     <label class="form-label mb-0">Value when released</label>
-                    <input type="text" class="form-control form-control-sm" data-key="release_value" data-type="number" placeholder="0" autocomplete="off">
+                    <input type="text" class="form-control form-control-sm" data-key="release_value" data-type="number" placeholder="Empty: nothing" autocomplete="off">
                 </div>
             </div>
-            <div class="form-check">
-                <input class="form-check-input" type="checkbox" id="noRelease" data-key="disable_release_check" data-type="check">
-                <label class="form-check-label" for="noRelease">Do not send a value on release</label>
-            </div>
+            <div class="form-text">Leave the release value empty to send nothing when the button is released (a tap). Enter one (e.g. 0) to send it on release.</div>
             <div data-for="push" class="mt-2">
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" id="second" data-key="second_press_enabled" data-type="check">

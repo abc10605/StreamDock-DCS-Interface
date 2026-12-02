@@ -33,9 +33,9 @@ const DISPLAY_DEFAULTS = {
     lamp_style: 'dot',
     lamp_color: 'green'
 };
-const PUSH_VALUES = { press_value: '1', release_value: '0', disable_release_check: false };
+const PUSH_VALUES = { press_value: '1', release_value: '' };
 const BIOS_COMMON = { bios_module: '', bios_control: '', bios_value_control: '', bios_state_control: '' };
-const BIOS_PUSH = { bios_press_arg: '1', bios_release_arg: '0' };
+const BIOS_PUSH = { bios_press_arg: '1', bios_release_arg: '' };
 const SECOND_PRESS = {
     second_press_enabled: false, second_press_value: '0', second_release_value: '',
     bios_second_press_arg: '0', bios_second_release_arg: '', second_label: ''
@@ -115,6 +115,11 @@ function updateMappingVisibility() {
 
 function fillSettings(settings) {
     const defaults = defaultsFor();
+    if (settings.disable_release_check) { // the old checkbox: sending nothing on release is now an empty release value
+        for (const key of ['release_value', 'bios_release_arg']) { settings[key] = ''; $settings[key] = ''; }
+        settings.disable_release_check = false;
+        $settings.disable_release_check = false;
+    }
     for (const el of fields()) {
         const key = el.dataset.key;
         if (!(key in defaults)) continue;

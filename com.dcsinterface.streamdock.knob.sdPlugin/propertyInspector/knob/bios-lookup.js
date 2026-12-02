@@ -185,7 +185,7 @@ function fillBiosPress(c) {
     const values = rotary
         ? { push_enabled: true, bios_push_control: c.id, ...moduleIfEmpty() }
         : { bios_module: BK.module, bios_control: c.id, ...labelFor(c) };
-    const applied = setValues({ ...values, bios_press_arg: press, bios_release_arg: release, disable_release_check: release === '' });
+    const applied = setValues({ ...values, bios_press_arg: press, bios_release_arg: release });
     return `Press command filled (${applied.length} fields): sends ${c.id} ${press}${release === '' ? '' : `, then ${release} on release`}.`;
 }
 
