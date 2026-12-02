@@ -1,4 +1,4 @@
-# AGENT.md
+# AGENTS.md
 
 Guidance for AI agents (and humans) working on this repository.
 
@@ -24,7 +24,7 @@ com.dcsinterface.streamdock.knob.sdPlugin/   the plugin itself (what gets instal
   plugin/                                    Node.js backend + tests
     index.js                                 entry: DEFAULTS, per-action handlers, rendering, links, Property Inspector messages
     logic.js                                 pure value logic (steps, ranges, mapping, comparisons)
-    render.js                                SVG rendering of knob / key screens and of the mode selector; selector hit test
+    render.js                                SVG rendering of knob / key screens, the mode selector (+ hit test) and the label
     dcs.js                                   ExportScript UDP link (listen 1726, send 26027)
     bios.js / bios-docs.js / bios-actions.js DCS-BIOS stream parser, doc\json reader, BIOS action logic
     selector-actions.js                      mode selector logic (current option, step, select, tap)
@@ -58,6 +58,8 @@ tests fail on bind errors. After `npm run bundle`, also run the tests against th
 
 - **Settings keys are stable.** They keep the upstream names (`device_id`, `button_id`, `increment_value`, ...), and users
   have saved actions. Never rename or remove a key; add new ones with a default.
+- **Release is opt-in.** An empty release value / argument sends nothing on release; only a non-empty one is sent. The old
+  `disable_release_check` flag is still honoured by the backend and converted by the Property Inspector.
 - **`source` has no stored default.** Settings saved before DCS-BIOS existed have no `source`; ones with ExportScript IDs
   stay ExportScript, others use DCS-BIOS (`resolveSource` in `plugin/index.js`, `inferSource` in the Property
   Inspector). Keep both in sync.
