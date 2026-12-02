@@ -1041,6 +1041,41 @@ async function integrationTests(dcsRoot, biosDocDir) {
             await waitFor(() => commands.filter((c) => c === 'R').length >= 2, 'rebinding after restoring the port');
         });
 
+        await test('an action that disappears while pressed lets go first; late events for gone actions are ignored', async () => {
+            appearKey('keypush', 'KD1', { device_id: '12', button_id: '3290', release_value: '0' });
+            appearKey('keypush', 'KD2', { source: 'bios', bios_module: 'F-TEST', bios_control: 'BTN_SET', bios_release_arg: '0' });
+            appearKey('keypush', 'KD3', { device_id: '12', button_id: '3291' });
+            await waitFor(() => ['KD1', 'KD2', 'KD3'].every((c) => images(c).length), 'KD images');
+            const from = cmdIndex();
+            const biosFrom = biosCommands.length;
+            for (const context of ['KD1', 'KD2', 'KD3']) emit('keyDown', 'keypush', context, { controller: 'Keypad' });
+            assert.deepEqual(await nextCommands(from, 2), ['C12,3290,1', 'C12,3291,1']);
+            await waitFor(() => biosCommands.length > biosFrom, 'BIOS press');
+            for (const context of ['KD1', 'KD2', 'KD3']) emit('willDisappear', 'keypush', context, { settings: {} });
+            assert.deepEqual(await nextCommands(from, 3), ['C12,3290,1', 'C12,3291,1', 'C12,3290,0']);
+            await waitFor(() => biosCommands.length >= biosFrom + 2, 'BIOS release after the action disappeared');
+            assert.deepEqual(biosCommands.slice(biosFrom, biosFrom + 2), ['BTN_SET 1\n', 'BTN_SET 0\n']);
+            await sleep(250);
+            assert.equal(commands.length, from + 3, 'KD3 has no release value: nothing more is sent');
+
+            appear('rotary', 'GR1', { device_id: '25', button_id: '3001', push_enabled: true, push_device_id: '25', push_button_id: '3002', release_value: '0' });
+            appear('toggle', 'GT1', { device_id: '30', button_id: '3100', dcs_id_compare_monitor: '550' });
+            appear('selector', 'GS1', { bios_module: 'F-TEST', selector_items: [{ label: 'A', control: 'KNOB_SEL', arg: '1', state_control: 'KNOB_SEL', state_value: '1' }], selector_tap: true });
+            appearKey('keyswitch', 'GK1', { device_id: '30', button_id: '3101', dcs_id_compare_monitor: '551' });
+            await waitFor(() => ['GR1', 'GT1', 'GS1', 'GK1'].every((c) => images(c).length), 'G images');
+            for (const [name, context] of [['rotary', 'GR1'], ['toggle', 'GT1'], ['selector', 'GS1'], ['keyswitch', 'GK1']]) emit('willDisappear', name, context, { settings: {} });
+            await sleep(100);
+            const lateFrom = cmdIndex();
+            const lateBiosFrom = biosCommands.length;
+            for (const [name, context] of [['rotary', 'GR1'], ['toggle', 'GT1'], ['selector', 'GS1']]) {
+                for (const event of ['dialRotate', 'dialDown', 'dialUp', 'touchTap']) emit(event, name, context, { controller: 'Knob', ticks: 1, tapPos: [10, 10], width: 176, height: 112 });
+            }
+            emit('keyUp', 'keyswitch', 'GK1', { controller: 'Keypad' });
+            emit('keyUp', 'keypush', 'KD1', { controller: 'Keypad' });
+            await sleep(300);
+            assert.equal(commands.length, lateFrom, 'late events send nothing to ExportScript');
+            assert.equal(biosCommands.length, lateBiosFrom, 'late events send nothing to DCS-BIOS');
+        });
         await test('willDisappear stops redraws for that context', async () => {
             emit('willDisappear', 'push', 'P2', { settings: {} });
             await sleep(100);

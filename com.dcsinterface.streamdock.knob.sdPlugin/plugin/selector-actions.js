@@ -80,6 +80,7 @@ function createSelectorActions({ plugin, bios, runtime, scheduleRender, getDocDi
     }
 
     function step(context, s, ticks) {
+        if (!s || !runtime.has(context)) return;
         const count = itemsOf(s).length;
         if (!count || !Number.isFinite(ticks) || ticks === 0) {
             if (!count) plugin.showAlert(context);
@@ -92,7 +93,7 @@ function createSelectorActions({ plugin, bios, runtime, scheduleRender, getDocDi
 
     // Touch on the screen: choose the option under the finger (experimental, off unless selector_tap is set).
     function tap(context, s, payload = {}) {
-        if (!s.selector_tap) return;
+        if (!s || !s.selector_tap) return;
         const [x, y] = Array.isArray(payload.tapPos) ? payload.tapPos : [NaN, NaN];
         const rt = runtime.get(context);
         const size = { width: payload.width || rt?.size?.width, height: payload.height || rt?.size?.height };

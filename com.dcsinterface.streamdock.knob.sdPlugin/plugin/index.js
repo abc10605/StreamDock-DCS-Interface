@@ -214,7 +214,7 @@ function refreshAll() {
 function track(context, kind, payload = {}) {
     let rt = runtime.get(context);
     if (!rt) {
-        rt = { kind, behavior: BEHAVIOR[kind] || kind, size: null, local: null, optimistic: null, latched: false, latchOptimistic: null, secondPhase: false, lastImage: '', lastRenderAt: 0, pendingForce: false };
+        rt = { kind, behavior: BEHAVIOR[kind] || kind, size: null, local: null, optimistic: null, latched: false, latchOptimistic: null, secondPhase: false, pressed: false, lastImage: '', lastRenderAt: 0, pendingForce: false };
         runtime.set(context, rt);
     }
     if (payload.width > 0 && payload.height > 0) rt.size = { width: payload.width, height: payload.height };
@@ -280,6 +280,8 @@ function withLatch(context, s, view) {
 
 function press(context, s) {
     const rt = runtime.get(context);
+    if (!rt || !s) return;
+    rt.pressed = true;
     const latch = latchEnabled(rt, s);
     rt.secondPhase = latch && isLatched(context, s);
     const sent = usesBios(s) ? biosActions.press(context, s, rt.secondPhase) : pressExportScript(context, s, rt.secondPhase);
@@ -299,7 +301,10 @@ function pressExportScript(context, s, second) {
 }
 
 function release(context, s) {
-    const second = runtime.get(context).secondPhase;
+    const rt = runtime.get(context);
+    if (!rt || !s) return undefined;
+    rt.pressed = false;
+    const second = rt.secondPhase;
     if (usesBios(s)) return biosActions.release(context, s, second);
     const target = pressTarget(runtime.get(context).behavior, s);
     const value = second ? s.second_release_value : s.release_value;
@@ -311,12 +316,14 @@ function release(context, s) {
 
 function pulse(context, s) {
     const rt = runtime.get(context);
+    if (!rt || !s) return;
     clearTimeout(rt.pulseTimer);
     press(context, s);
     rt.pulseTimer = setTimeout(() => release(context, s), PULSE_MS);
 }
 
 function toggleSwitch(context, s) {
+    if (!s || !runtime.has(context)) return;
     if (usesBios(s)) {
         biosActions.toggle(context, s);
         return;
@@ -327,6 +334,7 @@ function toggleSwitch(context, s) {
 }
 
 function rotate(context, s, ticks) {
+    if (!s || !runtime.has(context)) return;
     if (usesBios(s)) {
         biosActions.rotate(context, s, ticks);
         return;
@@ -502,6 +510,7 @@ const lifecycle = (kind, { links = true } = {}) => ({
         scheduleRender(context, true);
     },
     _willDisappear({ context }) {
+        if (runtime.get(context)?.pressed) release(context, this.data[context]);
         untrack(context);
     },
     sendToPlugin(data) {
