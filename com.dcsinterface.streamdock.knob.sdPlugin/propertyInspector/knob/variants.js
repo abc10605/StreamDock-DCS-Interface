@@ -127,3 +127,56 @@ vr.remove.addEventListener('click', () => {
 });
 
 vr.newValue.addEventListener('input', () => vr.newValue.classList.remove('is-invalid'));
+
+// Suggestions under a text field (data-suggest = id of a datalist that holds the items). The host's page does not open the
+// browser's own <datalist> popup, so the list is drawn here.
+const suggest = { box: null, input: null };
+
+function closeSuggest() {
+    if (suggest.box) suggest.box.remove();
+    suggest.box = null;
+    suggest.input = null;
+}
+
+function openSuggest(input) {
+    const source = document.getElementById(input.dataset.suggest);
+    const items = source ? [...source.options].map((option) => option.value) : [];
+    const typed = input.value.trim().toLowerCase();
+    const shown = items.includes(input.value.trim()) ? items : items.filter((item) => item.toLowerCase().includes(typed));
+    closeSuggest();
+    if (!shown.length) return;
+    const box = document.createElement('div');
+    box.className = 'suggest-box';
+    for (const item of shown) {
+        const row = document.createElement('div');
+        row.className = 'lk-row';
+        row.textContent = item;
+        row.addEventListener('mousedown', (event) => {
+            event.preventDefault();
+            input.value = item;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            closeSuggest();
+        });
+        box.appendChild(row);
+    }
+    const rect = input.getBoundingClientRect();
+    box.style.left = `${rect.left}px`;
+    box.style.width = `${rect.width}px`;
+    box.style.top = `${rect.bottom + 1}px`;
+    document.body.appendChild(box);
+    suggest.box = box;
+    suggest.input = input;
+}
+
+for (const input of document.querySelectorAll('input[data-suggest]')) {
+    input.addEventListener('focus', () => openSuggest(input));
+    input.addEventListener('click', () => openSuggest(input));
+    input.addEventListener('input', () => openSuggest(input));
+    input.addEventListener('blur', closeSuggest);
+    input.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' || event.key === 'Enter') closeSuggest();
+    });
+}
+window.addEventListener('scroll', closeSuggest, true);
+window.addEventListener('resize', closeSuggest);

@@ -18,12 +18,12 @@
                 <div class="mt-2">
                     <div class="form-text mb-2">Give this knob or key a different function per group. Enter a condition name, add one variant per value, and let a Condition button set the value. Without a matching variant the default settings below are used.</div>
                     <label class="form-label mb-0">Follow condition</label>
-                    <input type="text" class="form-control form-control-sm mb-2" data-key="condition_name" data-base="1" data-type="text" list="conditionNames" placeholder="Empty: always the same function (e.g. MODE)" autocomplete="off">
+                    <input type="text" class="form-control form-control-sm mb-2" data-key="condition_name" data-base="1" data-type="text" data-suggest="conditionNames" placeholder="Empty: always the same function (e.g. MODE)" autocomplete="off">
                     <div data-if="condition_name:filled">
                         <label class="form-label mb-0">Editing</label>
                         <select id="variantSelect" class="form-select form-select-sm mb-1"></select>
                         <div class="input-group input-group-sm mb-1">
-                            <input id="variantNew" type="text" class="form-control" list="conditionValues" maxlength="24" placeholder="New variant for the value..." autocomplete="off">
+                            <input id="variantNew" type="text" class="form-control" data-suggest="conditionValues" maxlength="24" placeholder="New variant for the value..." autocomplete="off">
                             <button id="variantAdd" class="btn btn-secondary">Add</button>
                             <button id="variantRemove" class="btn btn-outline-danger" hidden>Remove</button>
                         </div>
@@ -38,7 +38,7 @@
             <h6 class="text-info">Condition button</h6>
             <div class="form-text mb-2">Pressing it sets a named condition. Knobs and keys that follow the same condition name (Conditions section of their settings) switch to the variant for its value.</div>
             <label class="form-label mb-0">Condition name</label>
-            <input type="text" class="form-control form-control-sm mb-2" data-key="condition_name" data-type="text" list="conditionNames" placeholder="e.g. MODE" autocomplete="off">
+            <input type="text" class="form-control form-control-sm mb-2" data-key="condition_name" data-type="text" data-suggest="conditionNames" placeholder="e.g. MODE" autocomplete="off">
             <label class="form-label mb-0">When pressed</label>
             <select class="form-select form-select-sm mb-2" data-key="condition_mode">
                 <option value="set">Set the value below</option>
@@ -47,7 +47,7 @@
             </select>
             <div class="mb-2" data-if="condition_mode=set,toggle">
                 <label class="form-label mb-0">Value</label>
-                <input type="text" class="form-control form-control-sm" data-key="condition_value" data-type="text" list="conditionValues" maxlength="24" placeholder="e.g. A (empty: back to the default settings)" autocomplete="off">
+                <input type="text" class="form-control form-control-sm" data-key="condition_value" data-type="text" data-suggest="conditionValues" maxlength="24" placeholder="e.g. A (empty: back to the default settings)" autocomplete="off">
             </div>
             <div class="mb-2" data-if="condition_mode=cycle">
                 <label class="form-label mb-0">Values (comma separated)</label>
@@ -729,6 +729,34 @@
     .lk-meta {
         font-size: 11px;
         color: #9aa4b5;
+    }
+
+    input[data-suggest] {
+        padding-right: 24px;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='rgb(150,150,150)'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 8px center;
+    }
+
+    .suggest-box {
+        position: fixed;
+        z-index: 50;
+        max-height: 160px;
+        overflow-y: auto;
+        border: 1px solid #5aa5ff;
+        border-radius: 4px;
+        background: #222;
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+    }
+
+    .suggest-box::-webkit-scrollbar {
+        display: block;
+        width: 8px;
+    }
+
+    .suggest-box::-webkit-scrollbar-thumb {
+        background: #666;
+        border-radius: 4px;
     }
 </style>
 

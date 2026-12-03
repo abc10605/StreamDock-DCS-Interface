@@ -88,6 +88,9 @@ tests fail on bind errors. After `npm run bundle`, also run the tests against th
 - Render with plain SVG only: no `#` colours, no `<style>`, filters, masks or clip paths (the host's renderer is picky).
   Use `rgb(...)` colours. The tests check this.
 - The Property Inspector runs in a browser: no Node APIs; talk to the backend with `sendToPlugin` messages.
+- The host's settings page does not open the browser's own `<datalist>` popup (the arrow did nothing on the N4 Pro's StreamDock). For suggestions
+  give the input `data-suggest="<datalist id>"` (variants.js draws the list); never use the `list` attribute. Do not rebuild such a list with
+  the same items on every status poll.
 - Keep the backend dependency-free apart from what is bundled; it must run on StreamDock's Node without a compiler.
 - Match the surrounding style; comments only where the code is not obvious.
 - When editing files from PowerShell, never put text with backticks in a double-quoted string: `` `0 `` becomes a NUL
