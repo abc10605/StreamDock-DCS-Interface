@@ -1497,6 +1497,30 @@ async function translationTests() {
     });
 }
 
+// The default settings exist once (shared/defaults.js): the plugin requires it, the Property Inspector loads it as a script.
+async function sharedDefaultsTests() {
+    const pluginRoot = path.resolve(__dirname, '..', '..');
+    const file = path.join(pluginRoot, 'shared', 'defaults.js');
+    await test('shared defaults: the same object for the plugin (require) and the Property Inspector (script), loaded before index.js', () => {
+        const fromNode = require(file);
+        const browser = { self: null };
+        browser.self = browser;
+        vm.createContext(browser);
+        vm.runInContext(fs.readFileSync(file, 'utf8'), browser);
+        assert.deepEqual(JSON.parse(JSON.stringify(browser.SharedDefaults)), JSON.parse(JSON.stringify(fromNode)));
+        const kinds = Object.keys(fromNode.DEFAULTS);
+        for (const action of ['rotary', 'push', 'toggle', 'selector', 'label', 'condition', 'keypush', 'keyswitch', 'keyincrement', 'keyselector', 'keylabel', 'keycondition']) {
+            assert.ok(kinds.includes(action), `defaults for ${action}`);
+        }
+        for (const key of ['keypush', 'keyswitch', 'keyincrement']) assert.equal(fromNode.DEFAULTS[key].lamp_style, 'fill');
+        assert.ok(!Object.values(fromNode.DEFAULTS).some((defaults) => 'source' in defaults), 'source has no stored default');
+        for (const [action, behaviour] of Object.entries(fromNode.BEHAVIOR)) assert.ok(fromNode.DEFAULTS[behaviour], `${action} -> ${behaviour}`);
+        const html = fs.readFileSync(path.join(pluginRoot, 'propertyInspector', 'knob', 'index.html'), 'utf8');
+        const order = [...html.matchAll(/<script src="([^"]+)"/g)].map((match) => match[1]);
+        assert.ok(order.indexOf('../../shared/defaults.js') >= 0 && order.indexOf('../../shared/defaults.js') < order.indexOf('index.js'), order.join(', '));
+    });
+}
+
 // A NUL (or any control character) in a text file makes GitHub and editors treat it as binary and break the layout.
 // It crept into a README once when PowerShell turned a backtick-zero into a NUL.
 async function hygieneTests() {
@@ -1525,6 +1549,7 @@ async function hygieneTests() {
 
 (async () => {
     await hygieneTests();
+    await sharedDefaultsTests();
     await translationTests();
     await unitTests();
     await selectorRenderTests();

@@ -22,7 +22,7 @@ whose actions are keys only. Data sources: DCS-BIOS (default) and DCS-ExportScri
 com.dcsinterface.streamdock.knob.sdPlugin/   the plugin itself (what gets installed)
   manifest.json                              12 actions: rotary, push, toggle, selector, label, condition (Knob); keypush, keyswitch, keyincrement, keyselector, keylabel, keycondition (Keypad)
   plugin/                                    Node.js backend + tests
-    index.js                                 entry: DEFAULTS, conditions, per-action handlers, rendering, links, Property Inspector messages
+    index.js                                 entry: conditions, per-action handlers, rendering, links, Property Inspector messages
     logic.js                                 pure value logic (steps, ranges, mapping, comparisons)
     render.js                                SVG rendering of knob / key screens, the mode selector (+ hit test) and the label
     dcs.js                                   ExportScript UDP link (listen 1726, send 26027)
@@ -30,7 +30,8 @@ com.dcsinterface.streamdock.knob.sdPlugin/   the plugin itself (what gets instal
     selector-actions.js                      mode selector logic (current option, step, select, tap)
     lookup.js                                ExportScript ID lookup (clickabledata via fengari)
     test/run.js                              all tests (unit + integration with fake StreamDock / ExportScript / DCS-BIOS)
-  propertyInspector/knob/                    settings UI: index.html, index.js, lookup.js, bios-lookup.js, selector.js, variants.js (conditions)
+  shared/defaults.js                         default settings of every action: the ONE copy, required by the plugin and loaded by the Property Inspector
+  propertyInspector/knob/                    settings UI: index.html, index.js, lookup.js, bios-lookup.js, selector.js, variants.js (conditions), i18n.js + i18n-zh.js (translations)
   static/, *.json                            icons and language files (language files are GENERATED, see below)
 tools/                                       gen-locales.js (writes the 14 language files), make-exportscript-module.js
 docs/                                        analysis notes (why the original plugin fails with DCS-BIOS 0.11)
@@ -76,7 +77,9 @@ tests fail on bind errors. After `npm run bundle`, also run the tests against th
 - **`source` has no stored default.** Settings saved before DCS-BIOS existed have no `source`; ones with ExportScript IDs
   stay ExportScript, others use DCS-BIOS (`resolveSource` in `plugin/index.js`, `inferSource` in the Property
   Inspector). Keep both in sync.
-- `DEFAULTS` exist twice: backend (`plugin/index.js`) and Property Inspector (`propertyInspector/knob/index.js`). Change both.
+- `DEFAULTS` exist once, in `shared/defaults.js` (the plugin `require`s it and ncc bundles it; the Property Inspector loads it with a
+  `<script>` before `index.js`). Add a setting there; `source` is the exception (no stored default, see below). Do not copy defaults
+  into either side.
 - Render with plain SVG only: no `#` colours, no `<style>`, filters, masks or clip paths (the host's renderer is picky).
   Use `rgb(...)` colours. The tests check this.
 - The Property Inspector runs in a browser: no Node APIs; talk to the backend with `sendToPlugin` messages.

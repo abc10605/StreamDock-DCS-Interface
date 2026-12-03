@@ -90,7 +90,7 @@
             <details id="biosDetails">
                 <summary class="text-info fw-bold">DCS-BIOS Lookup (auto-fill)</summary>
                 <div class="mt-2">
-                    <label class="form-label mb-0">DCS-BIOS documentation folder (doc\json)</label>
+                    <label class="form-label mb-0" for="bkPath">DCS-BIOS documentation folder (doc\json)</label>
                     <div class="input-group input-group-sm mb-2">
                         <input id="bkPath" type="text" class="form-control" placeholder="...\Saved Games\DCS\Scripts\DCS-BIOS\doc\json" autocomplete="off">
                         <button id="bkPathApply" class="btn btn-secondary">Update</button>
@@ -159,7 +159,7 @@
             <details id="lookupDetails">
                 <summary class="text-info fw-bold">ID Lookup (auto-fill)</summary>
                 <div class="mt-2">
-                    <label class="form-label mb-0">DCS install path</label>
+                    <label class="form-label mb-0" for="lkPath">DCS install path</label>
                     <div class="input-group input-group-sm mb-2">
                         <input id="lkPath" type="text" class="form-control" placeholder="C:\Program Files\Eagle Dynamics\DCS World" autocomplete="off">
                         <button id="lkPathApply" class="btn btn-secondary">Update</button>
@@ -598,6 +598,7 @@
     <script src="../utils/common.js"></script>
     <script src="../utils/action.js"></script>
     <script src="../utils/axios.js"></script>
+    <script src="../../shared/defaults.js"></script>
     <script src="i18n.js"></script>
     <script src="i18n-zh.js"></script>
     <script src="index.js"></script>

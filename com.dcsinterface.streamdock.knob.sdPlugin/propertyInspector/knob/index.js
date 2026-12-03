@@ -24,63 +24,18 @@ const $local = false, $back = false, $dom = {
     formatDetails: $('#formatDetails')
 };
 
-// Mirrors the defaults in plugin/index.js
-const DISPLAY_DEFAULTS = {
-    label: '',
-    dcs_id_string_monitor: '',
-    string_monitor_passthrough_check: true,
-    string_monitor_mapping: '',
-    scale_enabled: false,
-    scale_in_min: '0', scale_in_max: '65535', scale_out_min: '0', scale_out_max: '360',
-    scale_decimals: '0', scale_suffix: '°', scale_wrap: false,
-    substr_start: '', substr_length: '',
-    dcs_id_compare_monitor: '',
-    dcs_id_compare_condition: 'GREATER_THAN',
-    dcs_id_comparison_value: '0',
-    lamp_style: 'dot',
-    lamp_color: 'green'
-};
-const PUSH_VALUES = { press_value: '1', release_value: '' };
-const BIOS_COMMON = { bios_module: '', bios_control: '', bios_value_control: '', bios_state_control: '' };
-const BIOS_PUSH = { bios_press_arg: '1', bios_release_arg: '' };
-const SECOND_PRESS = {
-    second_press_enabled: false, second_press_value: '0', second_release_value: '',
-    bios_second_press_arg: '0', bios_second_release_arg: '', second_label: ''
-};
-const DEFAULTS = {
-    rotary: {
-        source: 'bios',
-        ...DISPLAY_DEFAULTS, ...PUSH_VALUES,
-        device_id: '', button_id: '', dcs_id_increment_monitor: '',
-        increment_value: '0.1', increment_min: '0', increment_max: '1',
-        increment_cycle_allowed_check: false, invert_direction: false,
-        push_enabled: false, push_device_id: '', push_button_id: '',
-        ...BIOS_COMMON, ...BIOS_PUSH, bios_step: '', bios_push_control: '', bios_spring: 'auto'
-    },
-    push: { source: 'bios', ...DISPLAY_DEFAULTS, label_only: false, ...PUSH_VALUES, device_id: '', button_id: '', ...BIOS_COMMON, ...BIOS_PUSH, ...SECOND_PRESS },
-    toggle: {
-        source: 'bios',
-        ...DISPLAY_DEFAULTS, label_only: false, device_id: '', button_id: '',
-        send_when_first_state_value: '1', send_when_second_state_value: '-1',
-        ...BIOS_COMMON, bios_first_arg: '1', bios_second_arg: '0'
-    }
-};
-// Key actions use the same settings as their knob counterpart: keypush = push, keyswitch = toggle, keyincrement = rotary.
-const BEHAVIOR = { keypush: 'push', keyswitch: 'toggle', keyincrement: 'rotary', keyselector: 'selector', keylabel: 'label', keycondition: 'condition' };
-const KEY_DEFAULTS = { lamp_style: 'fill' };
-DEFAULTS.condition = { condition_name: 'MODE', condition_mode: 'set', condition_value: '', condition_values: '', label: '', lamp_style: 'fill', lamp_color: 'green' };
-DEFAULTS.label = { label: '', label_font_size: '', label_color: '#ffffff', label_bg: '#181c26', label_align: 'center', label_bold: true };
-DEFAULTS.selector = { label: '', bios_module: '', selector_wrap: true, selector_tap: false, invert_direction: false, lamp_color: 'green' };
+// Default settings and the key -> behaviour map come from ../../shared/defaults.js (the plugin uses the same file).
+const { DEFAULTS, BEHAVIOR } = SharedDefaults;
 const DEFAULT_CONNECTION = { ip: '127.0.0.1', rxPort: 1726, txPort: 26027 };
 const DEFAULT_BIOS = { group: '239.255.50.10', rxPort: 5010, txPort: 7778 };
 
 const actionName = () => $action.split('.').pop();
 const isKey = () => actionName() in BEHAVIOR;
 const kind = () => BEHAVIOR[actionName()] || actionName();
+// `source` has no shared default (see shared/defaults.js): the page writes 'bios', or the one inferred from old settings.
 const defaultsFor = () => ({
-    ...(DEFAULTS[kind()] || {}),
-    ...(isKey() && !['selector', 'condition'].includes(kind()) ? KEY_DEFAULTS : {}),
-    ...(kind() === 'condition' ? {} : { condition_name: '' })
+    ...(DEFAULTS[actionName()] || {}),
+    ...(['rotary', 'push', 'toggle'].includes(kind()) ? { source: 'bios' } : {})
 });
 
 // Conditions: an action follows a named condition and carries a settings copy per value in `variants` (see
@@ -100,6 +55,19 @@ function writeSetting(key, value, baseOnly = false) {
     $settings.variants = variants;
 }
 const fields = () => $('[data-key]', true);
+
+// A label that is directly followed by its field points at it (clicking the label focuses the field, and screen readers
+// read the label with the field). Labels that stand for a group of fields are left alone.
+function linkLabels() {
+    let count = 0;
+    for (const label of document.querySelectorAll('label:not([for])')) {
+        const field = label.nextElementSibling;
+        if (!field || !field.matches('input, select, textarea')) continue;
+        if (!field.id) field.id = `field-${++count}`;
+        label.htmlFor = field.id;
+    }
+}
+linkLabels();
 let pollTimer = null;
 let currentSource = 'bios';
 // Settings saved before DCS-BIOS existed have no source: keep ExportScript when they carry ExportScript IDs.
