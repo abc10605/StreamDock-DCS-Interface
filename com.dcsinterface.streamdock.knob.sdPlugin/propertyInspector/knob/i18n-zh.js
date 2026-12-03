@@ -187,7 +187,10 @@ I18N_TEXT.zh_HK = {
     'Go to the previous option instead of the next': '改為選上一個選項，而不是下一個',
     'Decrease instead of increase': '改為遞減，而不是遞增',
     'Press command (optional)': '按下指令（選填）',
-    // ---- detect a control from the cockpit
+    // ---- a button that also sets a condition
+    'Also set a condition (optional)': '同時設定條件（選填）',
+    'Pressing the button also sets a named condition, right after its DCS command. Leave the name empty to set nothing.': '按下按鈕時，在送出 DCS 指令之後，同時設定一個具名條件。名稱留空就不設定任何條件。',
+    'e.g. MODE (empty: no condition)': '例如 MODE（留空：不設定條件）',    // ---- detect a control from the cockpit
     'Detect from cockpit': '從駕駛艙偵測',
     'Stop detecting': '停止偵測',
     'Choose a module first.': '請先選一個模組。',

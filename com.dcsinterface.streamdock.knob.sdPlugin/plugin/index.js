@@ -188,7 +188,7 @@ function untrack(context) {
 
 // ---- conditions -------------------------------------------------------------------------------------------------
 
-const { applyEffective, applyConditions, loadConditions, pressCondition, conditionView, conditionCatalog } = createConditions({
+const { applyEffective, applyConditions, loadConditions, pressCondition, setOnPress, conditionView, conditionCatalog } = createConditions({
     plugin, Plugins, runtime, DEFAULTS, scheduleRender, ensureLinks
 });
 
@@ -256,18 +256,28 @@ plugin.rotary = new Actions({
 
 plugin.push = new Actions({
     ...lifecycle('push'),
-    dialDown({ context }) { press(context, this.data[context]); },
+    dialDown({ context }) {
+        press(context, this.data[context]);
+        setOnPress(context);
+    },
     dialUp({ context }) { release(context, this.data[context]); },
     touchTap({ context, payload }) {
-        if (payload.controller === 'Knob') pulse(context, this.data[context]);
+        if (payload.controller !== 'Knob') return;
+        pulse(context, this.data[context]);
+        setOnPress(context);
     }
 });
 
 plugin.toggle = new Actions({
     ...lifecycle('toggle'),
-    dialUp({ context }) { toggleSwitch(context, this.data[context]); },
+    dialUp({ context }) {
+        toggleSwitch(context, this.data[context]);
+        setOnPress(context);
+    },
     touchTap({ context, payload }) {
-        if (payload.controller === 'Knob') toggleSwitch(context, this.data[context]);
+        if (payload.controller !== 'Knob') return;
+        toggleSwitch(context, this.data[context]);
+        setOnPress(context);
     }
 });
 
@@ -277,6 +287,7 @@ plugin.keypush = new Actions({
     keyDown({ context, payload }) {
         track(context, 'keypush', payload);
         press(context, this.data[context]);
+        setOnPress(context);
     },
     keyUp({ context }) { release(context, this.data[context]); }
 });
@@ -286,6 +297,7 @@ plugin.keyswitch = new Actions({
     keyUp({ context, payload }) {
         track(context, 'keyswitch', payload);
         toggleSwitch(context, this.data[context]);
+        setOnPress(context);
     }
 });
 

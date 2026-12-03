@@ -109,4 +109,68 @@ module.exports = async function conditionsTests(ctx) {
         press('keycondition', 'CA');
         await waitFor(() => lit('CA'), 'a press after a follower disappeared');
     });
+
+    await test('conditions: a push key and a switch key also set a condition when pressed (after their DCS command)', async () => {
+        const lastGlobal = () => received.filter((m) => m.event === 'setGlobalSettings').at(-1)?.payload;
+        const keyDown = (name, context) => emit('keyDown', name, context, { controller: 'Keypad' });
+        const keyUp = (name, context) => emit('keyUp', name, context, { controller: 'Keypad' });
+        appearKey('keylabel', 'KF', { label: 'BASE', condition_name: 'COMBO', variants: { A: { label: 'COMBO A' }, B: { label: 'COMBO B' } } });
+        appearKey('keypush', 'KP', { device_id: '12', button_id: '3400', press_value: '1', condition_set_name: 'COMBO', condition_set_mode: 'set', condition_set_value: 'A' });
+        appearKey('keypush', 'KC', { device_id: '12', button_id: '3401', press_value: '1', condition_set_name: 'COMBO', condition_set_mode: 'cycle', condition_set_values: 'A,B' });
+        appearKey('keypush', 'KN', { device_id: '12', button_id: '3402', press_value: '1' });
+        appearKey('keypush', 'KS', { device_id: '12', button_id: '3403', press_value: '1', release_value: '9', condition_name: 'SELF', condition_set_name: 'SELF', condition_set_mode: 'toggle', condition_set_value: 'X',
+            variants: { X: { device_id: '12', button_id: '3404', press_value: '2', release_value: '7' } } });
+        appearKey('keyswitch', 'KW', { device_id: '12', button_id: '3405', dcs_id_compare_monitor: '', condition_set_name: 'COMBO', condition_set_mode: 'set', condition_set_value: 'B' });
+        await waitFor(() => ['KF', 'KP', 'KC', 'KN', 'KS', 'KW'].every((c) => images(c).length), 'combined key images');
+        assert.ok(lastSvg('KF').includes('>BASE<'));
+
+        // the command first, then the condition: the follower changes and the value is saved
+        let from = cmdIndex();
+        keyDown('keypush', 'KP');
+        assert.deepEqual(await nextCommands(from, 1), ['C12,3400,1']);
+        await waitFor(() => lastSvg('KF').includes('>COMBO A<'), 'COMBO = A');
+        assert.equal(lastGlobal().conditions.COMBO, 'A');
+        keyUp('keypush', 'KP');
+
+        // cycle: each press moves on; a button without a condition name leaves it alone
+        from = cmdIndex();
+        keyDown('keypush', 'KC');
+        assert.deepEqual(await nextCommands(from, 1), ['C12,3401,1']);
+        await waitFor(() => lastSvg('KF').includes('>COMBO B<'), 'cycle: A -> B');
+        keyUp('keypush', 'KC');
+        keyDown('keypush', 'KC');
+        await waitFor(() => lastSvg('KF').includes('>COMBO A<'), 'cycle wraps to A');
+        keyUp('keypush', 'KC');
+        from = cmdIndex();
+        keyDown('keypush', 'KN');
+        assert.deepEqual(await nextCommands(from, 1), ['C12,3402,1']);
+        await sleep(150);
+        assert.ok(lastSvg('KF').includes('>COMBO A<'), 'no condition name: nothing is set');
+        keyUp('keypush', 'KN');
+
+        // a switch key sets it when pressed (the flip is sent first)
+        from = cmdIndex();
+        keyUp('keyswitch', 'KW');
+        await nextCommands(from, 1);
+        await waitFor(() => lastSvg('KF').includes('>COMBO B<'), 'switch key sets COMBO = B');
+
+        // a key that follows the condition it sets is released with the settings it was pressed with
+        from = cmdIndex();
+        keyDown('keypush', 'KS');
+        assert.deepEqual(await nextCommands(from, 1), ['C12,3403,1']);
+        await sleep(100);
+        keyUp('keypush', 'KS');
+        assert.deepEqual(await nextCommands(from + 1, 1), ['C12,3403,9'], 'the release of the base settings, not of variant X');
+        keyDown('keypush', 'KS');
+        assert.deepEqual(await nextCommands(from + 2, 1), ['C12,3404,2'], 'the next press uses variant X');
+        keyUp('keypush', 'KS');
+        assert.deepEqual(await nextCommands(from + 3, 1), ['C12,3404,7']);
+
+        // the Property Inspector can suggest the name and the values of what a button sets
+        const infoFrom = received.length;
+        emit('sendToPlugin', 'keypush', 'KC', { cmd: 'status' });
+        const status = (await waitFor(() => received.slice(infoFrom).find((m) => m.event === 'sendToPropertyInspector' && m.payload.event === 'status'), 'status reply')).payload;
+        assert.ok(status.conditions.names.includes('COMBO') && status.conditions.names.includes('SELF'));
+        assert.deepEqual(status.conditions.values.COMBO, ['A', 'B']);
+    });
 };

@@ -108,8 +108,15 @@ that any other action can follow, so that one knob or key does something differe
   while a variant is shown the page gets an amber bar so the wrong set is not edited by accident. When the condition has a
   value with a variant, that variant is used; otherwise (no value, or no variant for it) the default settings are used.
   Settings: `condition_name` and `variants` (`{ "<value>": { ...settings } }`); labels, selectors and keys can follow too.
+- **A push or switch button that sets a condition too** (*Also set a condition (optional)* in the settings of *DCS Push*,
+  *DCS Switch* and their keys): when pressed, the button sends its DCS command and then sets the condition, so one press
+  does both. Settings `condition_set_name` (empty = off), `condition_set_mode` (`set` / `toggle` / `cycle`) and
+  `condition_set_value` / `condition_set_values`; they belong to the button itself and are never part of a variant. A switch
+  does it when it flips. A button that follows the condition it sets is released with the settings it was pressed with.
 - Switching resets what the action remembers (the rotary's own value, the second-press state, optimistic values). Conditions
-  with different names are independent. The names and values on the visible pages are offered as suggestions.
+  with different names are independent. The names and values on the visible pages are offered as suggestions. A condition
+  has no list of its own to delete from: it disappears from the suggestions when no visible action uses it and it has no
+  value. To drop its value, press a condition button with an empty value (*Set*).
 
 The lamp can be a small indicator (default on knobs) or light up the **whole screen** (default on keys), in green,
 amber, red or white (*Display > Lamp style / Lamp color*). Original plugin equivalents: momentary button with lamp and

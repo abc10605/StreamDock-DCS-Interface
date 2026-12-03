@@ -46,6 +46,7 @@ function createCommands({ plugin, runtime, dcs, biosActions, usesBios, lampState
         const rt = runtime.get(context);
         if (!rt || !s) return;
         rt.pressed = true;
+        rt.pressedWith = s; // a press that switches the condition this button follows must still be released with what it pressed
         const latch = latchEnabled(rt, s);
         rt.secondPhase = latch && isLatched(context, s);
         const sent = usesBios(s) ? biosActions.press(context, s, rt.secondPhase) : pressExportScript(context, s, rt.secondPhase);
@@ -68,6 +69,8 @@ function createCommands({ plugin, runtime, dcs, biosActions, usesBios, lampState
         const rt = runtime.get(context);
         if (!rt || !s) return undefined;
         rt.pressed = false;
+        s = rt.pressedWith || s;
+        rt.pressedWith = null;
         const second = rt.secondPhase;
         if (usesBios(s)) return biosActions.release(context, s, second);
         const target = pressTarget(runtime.get(context).behavior, s);

@@ -420,6 +420,28 @@
             </div>
         </section>
 
+        <section data-for="push toggle" class="mb-3">
+            <h6 class="text-info">Also set a condition (optional)</h6>
+            <div class="form-text mb-2">Pressing the button also sets a named condition, right after its DCS command. Leave the name empty to set nothing.</div>
+            <label class="form-label mb-0">Condition name</label>
+            <input type="text" class="form-control form-control-sm mb-2" data-key="condition_set_name" data-base="1" data-type="text" data-suggest="conditionNames" placeholder="e.g. MODE (empty: no condition)" autocomplete="off">
+            <div data-if="condition_set_name:filled">
+                <label class="form-label mb-0">When pressed</label>
+                <select class="form-select form-select-sm mb-2" data-key="condition_set_mode" data-base="1">
+                    <option value="set">Set the value below</option>
+                    <option value="toggle">Toggle the value below on / off</option>
+                    <option value="cycle">Cycle through a list of values</option>
+                </select>
+                <div class="mb-2" data-if="condition_set_mode=set,toggle">
+                    <label class="form-label mb-0">Value</label>
+                    <input type="text" class="form-control form-control-sm" data-key="condition_set_value" data-base="1" data-type="text" data-suggest="conditionSetValues" maxlength="24" placeholder="e.g. A (empty: back to the default settings)" autocomplete="off">
+                </div>
+                <div class="mb-2" data-if="condition_set_mode=cycle">
+                    <label class="form-label mb-0">Values (comma separated)</label>
+                    <input type="text" class="form-control form-control-sm" data-key="condition_set_values" data-base="1" data-type="text" placeholder="e.g. A,B,C" autocomplete="off">
+                </div>
+            </div>
+        </section>
         <section data-for="rotary push toggle" class="mb-3">
             <h6 class="text-info">Display (screen / key)</h6>
             <div class="mb-2">
@@ -603,6 +625,7 @@
 
     <datalist id="conditionNames"></datalist>
     <datalist id="conditionValues"></datalist>
+<datalist id="conditionSetValues"></datalist>
 
     <script src="../utils/common.js"></script>
     <script src="../utils/action.js"></script>

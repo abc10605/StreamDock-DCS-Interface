@@ -67,6 +67,15 @@ function createConditions({ plugin, Plugins, runtime, DEFAULTS, scheduleRender, 
         scheduleRender(context, true);
     }
 
+    // A push / switch button that also sets a condition (its own saved settings: a variant never changes this).
+    function setOnPress(context) {
+        const raw = runtime.get(context)?.raw;
+        const name = String(raw?.condition_set_name ?? '').trim();
+        if (!name) return;
+        const next = L.nextConditionValue({ condition_mode: raw.condition_set_mode, condition_value: raw.condition_set_value, condition_values: raw.condition_set_values }, conditionValue(name));
+        setCondition(name, next);
+    }
+
     function conditionView(s) {
         const name = followedCondition(s);
         const current = name ? conditionValue(name) : '';
@@ -92,6 +101,10 @@ function createConditions({ plugin, Plugins, runtime, DEFAULTS, scheduleRender, 
             const raw = rt.raw;
             if (!raw) continue;
             add(raw.condition_name);
+            if (String(raw.condition_set_name ?? '').trim()) {
+                add(raw.condition_set_name, raw.condition_set_value);
+                for (const item of String(raw.condition_set_values ?? '').split(',')) add(raw.condition_set_name, item.trim());
+            }
             if (rt.behavior === 'condition') {
                 add(raw.condition_name, raw.condition_value);
                 for (const item of String(raw.condition_values ?? '').split(',')) add(raw.condition_name, item.trim());
@@ -107,7 +120,7 @@ function createConditions({ plugin, Plugins, runtime, DEFAULTS, scheduleRender, 
         };
     }
 
-    return { applyEffective, applyConditions, loadConditions, pressCondition, conditionView, conditionCatalog };
+    return { applyEffective, applyConditions, loadConditions, pressCondition, setOnPress, conditionView, conditionCatalog };
 }
 
 module.exports = { createConditions };

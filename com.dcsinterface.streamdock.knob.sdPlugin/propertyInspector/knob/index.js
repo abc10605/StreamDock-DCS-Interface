@@ -299,8 +299,9 @@ for (const el of fields()) {
             else other.value = el.value;
         }
         if (key === 'string_monitor_passthrough_check') updateMappingVisibility();
-        if (['second_press_enabled', 'label_only', 'scale_enabled', 'condition_name', 'condition_mode'].includes(key)) applyKind();
+        if (['second_press_enabled', 'label_only', 'scale_enabled', 'condition_name', 'condition_mode', 'condition_set_name', 'condition_set_mode'].includes(key)) applyKind();
         if (key === 'condition_name') renderVariantUi($settings);
+        if (key === 'condition_set_name') updateConditionHints();
         if (key === 'source') {
             currentSource = el.value;
             applyKind();

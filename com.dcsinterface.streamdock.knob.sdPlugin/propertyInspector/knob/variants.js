@@ -12,6 +12,7 @@ const vr = {
     banner: $('#variantBanner'),
     names: $('#conditionNames'),
     values: $('#conditionValues'),
+    setValues: $('#conditionSetValues'),
     buttonNow: $('#conditionNow'),
     opened: false
 };
@@ -43,6 +44,8 @@ function updateConditionHints() {
     const current = name ? (conditionInfo.current[name] ?? '') : '';
     fillDatalist(vr.names, conditionInfo.names);
     fillDatalist(vr.values, name ? (conditionInfo.values[name] || []) : []);
+    const setName = String($settings?.condition_set_name ?? '').trim();
+    fillDatalist(vr.setValues, setName ? (conditionInfo.values[setName] || []) : []);
     if (vr.now) {
         const hasVariant = current !== '' && Object.prototype.hasOwnProperty.call(variantsOf($settings), current);
         vr.now.textContent = name
@@ -109,6 +112,7 @@ vr.add.addEventListener('click', () => {
         const copy = JSON.parse(JSON.stringify(source));
         delete copy.variants;
         delete copy.condition_name;
+        for (const key of ['condition_set_name', 'condition_set_mode', 'condition_set_value', 'condition_set_values']) delete copy[key];
         variants[value] = copy;
         $settings.variants = variants;
     }

@@ -34,6 +34,9 @@
         bios_second_press_arg: '0', bios_second_release_arg: '', second_label: ''
     };
 
+    // Push / switch buttons can also set a named condition when pressed (empty name = off); own settings, never part of a variant.
+    const CONDITION_SET = { condition_set_name: '', condition_set_mode: 'set', condition_set_value: '', condition_set_values: '' };
+
     const DEFAULTS = {
         rotary: {
             ...DISPLAY_DEFAULTS, ...PUSH_VALUES,
@@ -45,11 +48,11 @@
             show_bar: true, // the range bar under the value (a rotary / increment key shows its position in the range)
             bios_spring: 'auto' // 'auto' (DOWN/OFF/UP dials), 'on' or 'off': press and release per tick, see bios-actions.js
         },
-        push: { ...DISPLAY_DEFAULTS, label_only: false, ...PUSH_VALUES, device_id: '', button_id: '', ...BIOS_COMMON, ...BIOS_PUSH, ...SECOND_PRESS },
+        push: { ...DISPLAY_DEFAULTS, label_only: false, ...PUSH_VALUES, device_id: '', button_id: '', ...BIOS_COMMON, ...BIOS_PUSH, ...SECOND_PRESS, ...CONDITION_SET },
         toggle: {
             ...DISPLAY_DEFAULTS, label_only: false, device_id: '', button_id: '',
             send_when_first_state_value: '1', send_when_second_state_value: '-1',
-            ...BIOS_COMMON, bios_first_arg: '1', bios_second_arg: '0'
+            ...BIOS_COMMON, bios_first_arg: '1', bios_second_arg: '0', ...CONDITION_SET
         }
     };
 
