@@ -71,11 +71,6 @@ const KEY_DEFAULTS = { lamp_style: 'fill' };
 DEFAULTS.condition = { condition_name: 'MODE', condition_mode: 'set', condition_value: '', condition_values: '', label: '', lamp_style: 'fill', lamp_color: 'green' };
 DEFAULTS.label = { label: '', label_font_size: '', label_color: '#ffffff', label_bg: '#181c26', label_align: 'center', label_bold: true };
 DEFAULTS.selector = { label: '', bios_module: '', selector_wrap: true, selector_tap: false, invert_direction: false, lamp_color: 'green' };
-const COMMAND_TITLES = {
-    rotary: 'Rotation command (each tick sends the new value)',
-    push: 'DCS Command',
-    toggle: 'DCS Command'
-};
 const DEFAULT_CONNECTION = { ip: '127.0.0.1', rxPort: 1726, txPort: 26027 };
 const DEFAULT_BIOS = { group: '239.255.50.10', rxPort: 5010, txPort: 7778 };
 
@@ -139,13 +134,13 @@ function applyKind() {
         const needsOk = (!el.dataset.needs || checked(el.dataset.needs)) && (!el.dataset.unless || !checked(el.dataset.unless));
         el.hidden = !(kindOk && sourceOk && needsOk && ifOk(el.dataset.if)) || keyHidden;
     }
-    $dom.commandTitle.textContent = (isKey() && kind() === 'rotary') ? 'Press command (each press sends the new value)' : (COMMAND_TITLES[kind()] || 'DCS Command');
+    const rotary = kind() === 'rotary';
+    $dom.commandTitle.textContent = rotary ? (isKey() ? t('Press command (each press sends the new value)') : t('Rotation command (each tick sends the new value)')) : t('DCS Command');
     for (const label of $('[data-invert-label]', true)) {
-        label.textContent = !isKey() ? 'Invert rotation direction'
-            : (kind() === 'selector' ? 'Go to the previous option instead of the next' : 'Decrease instead of increase');
+        label.textContent = !isKey() ? t('Invert rotation direction')
+            : (kind() === 'selector' ? t('Go to the previous option instead of the next') : t('Decrease instead of increase'));
     }
-    $dom.pushTitle.textContent = kind() === 'rotary' ? 'Press command (optional)' : 'Press command';
-}
+    $dom.pushTitle.textContent = rotary ? t('Press command (optional)') : t('Press command');}
 
 function updateMappingVisibility() {
     $dom.mappingRow.hidden = $dom.passthrough.checked;
@@ -186,29 +181,33 @@ function fillSettings(base) {
     renderVariantUi(base);
 }
 
+const packetAge = (status) => (status.lastPacketAgeMs === null ? '' : t(', last packet {seconds} s ago', { seconds: (status.lastPacketAgeMs / 1000).toFixed(1) }));
+
 function describeStatus(status) {
     const where = `${status.ip}:${status.rxPort}`;
     if (status.state === 'bind-error') {
-        return `ExportScript: cannot listen on ${where} (${status.error}). Commands are still sent, but values are not read back, so the knob tracks its own value.`;
+        return t('ExportScript: cannot listen on {where} ({error}). Commands are still sent, but values are not read back, so the knob tracks its own value.', { where, error: status.error });
     }
-    if (status.state !== 'listening') return 'ExportScript: not connected.';
+    if (status.state !== 'listening') return t('ExportScript: not connected.');
     if (!status.packets) {
-        return `ExportScript: listening on ${where}, no data yet. Start a DCS mission with DCS-ExportScript running (an aircraft without an ExportScript module exports nothing). If the original DCS Interface plugin is also running, it may be holding this port (see README).`;
+        return t('ExportScript: listening on {where}, no data yet. Start a DCS mission with DCS-ExportScript running (an aircraft without an ExportScript module exports nothing). If the original DCS Interface plugin is also running, it may be holding this port (see README).', { where });
     }
-    const age = status.lastPacketAgeMs === null ? '' : `, last packet ${(status.lastPacketAgeMs / 1000).toFixed(1)} s ago`;
-    return `ExportScript: receiving on ${where}: ${status.module || 'module unknown'}, ${status.ids} values${age}.`;
+    return t('ExportScript: receiving on {where}: {module}, {count} values{age}.', {
+        where, module: status.module || t('module unknown'), count: status.ids, age: packetAge(status)
+    });
 }
 
 function describeBios(status, active) {
-    if (!active) return 'DCS-BIOS: not used yet (select it as the data source of an action).';
+    if (!active) return t('DCS-BIOS: not used yet (select it as the data source of an action).');
     const where = `${status.group}:${status.rxPort}`;
-    if (status.state === 'bind-error') return `DCS-BIOS: cannot listen on ${where} (${status.error}).`;
-    if (status.state !== 'listening') return 'DCS-BIOS: not connected.';
+    if (status.state === 'bind-error') return t('DCS-BIOS: cannot listen on {where} ({error}).', { where, error: status.error });
+    if (status.state !== 'listening') return t('DCS-BIOS: not connected.');
     if (!status.packets) {
-        return `DCS-BIOS: listening on ${where}, no data yet. Start a mission with DCS-BIOS installed (Export.lua loads Scripts\\DCS-BIOS\\BIOS.lua).`;
+        return t('DCS-BIOS: listening on {where}, no data yet. Start a mission with DCS-BIOS installed (Export.lua loads Scripts\\DCS-BIOS\\BIOS.lua).', { where });
     }
-    const age = status.lastPacketAgeMs === null ? '' : `, last packet ${(status.lastPacketAgeMs / 1000).toFixed(1)} s ago`;
-    return `DCS-BIOS: receiving ${status.aircraft || 'aircraft unknown'}, ${status.packets} packets (largest ${status.largestPacket} B), ${status.words} values${age}.`;
+    return t('DCS-BIOS: receiving {aircraft}, {packets} packets (largest {largest} B), {words} values{age}.', {
+        aircraft: status.aircraft || t('aircraft unknown'), packets: status.packets, largest: status.largestPacket, words: status.words, age: packetAge(status)
+    });
 }
 
 // One line for the collapsed connection panel; a bind error opens the panel (once) so the problem is not hidden.
@@ -216,9 +215,9 @@ function summarizeConnection(payload) {
     const es = payload.status || {};
     const bios = payload.bios || {};
     const part = (name, state, packets) => {
-        if (state === 'bind-error') return [`${name}: port busy`, 2];
-        if (state !== 'listening') return [`${name}: off`, 0];
-        return packets ? [`${name}: receiving`, 3] : [`${name}: no data`, 1];
+        if (state === 'bind-error') return [t('{name}: port busy', { name }), 2];
+        if (state !== 'listening') return [t('{name}: off', { name }), 0];
+        return packets ? [t('{name}: receiving', { name }), 3] : [t('{name}: no data', { name }), 1];
     };
     const parts = [part('ExportScript', es.state, es.packets)];
     if (payload.biosActive) parts.push(part('DCS-BIOS', bios.state, bios.packets));
@@ -230,7 +229,6 @@ function summarizeConnection(payload) {
         $dom.connDetails.open = true;
     }
 }
-
 function showConnection(connection) {
     const c = { ...DEFAULT_CONNECTION, ...(connection || {}) };
     if (document.activeElement !== $dom.ip) $dom.ip.value = c.ip;
@@ -274,7 +272,7 @@ const $propEvent = {
             if (payload.conditions) updateConditionInfo(payload.conditions);
         } else if (name === 'values') {
             $dom.values.hidden = false;
-            $dom.values.value = `${payload.module || 'module unknown'}\n${payload.text || '(no values received yet)'}`;
+            $dom.values.value = `${payload.module || t('module unknown')}\n${payload.text || t('(no values received yet)')}`;
         }
     }
 };
@@ -306,7 +304,7 @@ $dom.applyConn.on('click', () => {
     const biosTx = Number($dom.biosTx.value);
     const validPort = (n) => Number.isInteger(n) && n > 0 && n < 65536;
     if (![rxPort, txPort, biosRx, biosTx].every(validPort)) {
-        $dom.status.textContent = 'Ports must be numbers between 1 and 65535.';
+        $dom.status.textContent = t('Ports must be numbers between 1 and 65535.');
         return;
     }
     const ip = $dom.ip.value.trim() || DEFAULT_CONNECTION.ip;
@@ -315,7 +313,7 @@ $dom.applyConn.on('click', () => {
         connection: { ip, rxPort, txPort },
         bios: { host: ip, group: $dom.biosGroup.value.trim() || DEFAULT_BIOS.group, rxPort: biosRx, txPort: biosTx }
     });
-    $dom.status.textContent = 'Applying...';
+    $dom.status.textContent = t('Applying...');
 });
 
 const SCALE_PRESETS = {

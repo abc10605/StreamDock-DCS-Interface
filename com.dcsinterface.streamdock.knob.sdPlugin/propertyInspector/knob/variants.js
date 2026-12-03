@@ -43,13 +43,18 @@ function updateConditionHints() {
     if (vr.now) {
         const hasVariant = current !== '' && Object.prototype.hasOwnProperty.call(variantsOf($settings), current);
         vr.now.textContent = name
-            ? `${name} is now ${current === '' ? '(no value)' : current}; this action uses ${hasVariant ? `the variant for ${current}` : 'its default settings'}.`
+            ? t('{name} is now {value}; this action uses {uses}.', {
+                name, value: current === '' ? t('(no value)') : current,
+                uses: hasVariant ? t('the variant for {value}', { value: current }) : t('its default settings')
+            })
             : '';
     }
     if (vr.buttonNow) {
         vr.buttonNow.textContent = name
-            ? `${name} is now ${current === '' ? '(no value: the followers use their default settings)' : current}. The button lights up while its value is the current one.`
-            : 'Enter a condition name.';
+            ? t('{name} is now {value}. The button lights up while its value is the current one.', {
+                name, value: current === '' ? t('(no value: the followers use their default settings)') : current
+            })
+            : t('Enter a condition name.');
     }
 }
 
@@ -65,18 +70,20 @@ function renderVariantUi(base) {
         option.textContent = text;
         vr.select.appendChild(option);
     };
-    addOption('', 'Default settings');
+    addOption('', t('Default settings'));
     for (const key of keys) addOption(key, `${name || '?'} = ${key}`);
     vr.select.value = editing === null ? '' : editing;
     vr.remove.hidden = editing === null;
-    vr.summary.textContent = name ? `- follows ${name} (${keys.length ? `${keys.length} variant${keys.length > 1 ? 's' : ''}` : 'no variants yet'})` : '';
+    vr.summary.textContent = name
+        ? `- ${t('follows {name} ({variants})', { name, variants: keys.length ? (keys.length > 1 ? t('{count} variants', { count: keys.length }) : t('{count} variant', { count: keys.length })) : t('no variants yet') })}`
+        : '';
     if (name && !vr.opened) {
         vr.opened = true;
         vr.details.open = true;
     }
     vr.banner.hidden = editing === null;
     vr.banner.textContent = editing === null ? ''
-        : `Editing the variant ${name} = ${editing}. Changes apply only while ${name} is ${editing}. Choose "Default settings" under Conditions to edit the rest.`;
+        : t('Editing the variant {name} = {value}. Changes apply only while {name} is {value}. Choose "Default settings" under Conditions to edit the rest.', { name, value: editing });
     document.body.classList.toggle('editing-variant', editing !== null);
     updateConditionHints();
 }

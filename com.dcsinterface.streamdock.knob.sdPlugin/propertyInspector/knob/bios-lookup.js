@@ -31,18 +31,18 @@ const hasIntegerOutput = (c) => c.outputs.some((o) => o.type === 'integer');
 const controlTitle = (c) => c.description || c.id;
 
 function describeInputs(c) {
-    if (!c.inputs.length) return 'no inputs';
+    if (!c.inputs.length) return t('no inputs');
     return c.inputs.map((i) => {
-        if (i.iface === 'set_state') return `set 0..${i.max}`;
-        if (i.iface === 'action') return `action ${i.arg}`;
-        if (i.iface === 'variable_step') return 'analog step';
+        if (i.iface === 'set_state') return t('set 0..{max}', { max: i.max });
+        if (i.iface === 'action') return t('action {arg}', { arg: i.arg });
+        if (i.iface === 'variable_step') return t('analog step');
         return i.iface === 'fixed_step' ? 'INC/DEC' : i.iface;
     }).join(', ');
 }
 
 function describeOutputs(c) {
-    if (!c.outputs.length) return 'no value';
-    return c.outputs.map((o) => (o.type === 'string' ? `text(${o.maxLength})` : `0..${o.max}`)).join(', ');
+    if (!c.outputs.length) return t('no value');
+    return c.outputs.map((o) => (o.type === 'string' ? t('text({length})', { length: o.maxLength }) : `0..${o.max}`)).join(', ');
 }
 
 function setBiosInfo(text, isError = false) {
@@ -70,7 +70,7 @@ function loadBiosModule() {
     renderBiosList();
     renderBiosSelection();
     if (!BK.module) return;
-    setBiosInfo(`Loading ${BK.module}...`);
+    setBiosInfo(t('Loading {name}...', { name: BK.module }));
     $websocket.sendToPlugin({ cmd: 'biosData', path: bk.path.value.trim(), module: BK.module });
 }
 
@@ -79,17 +79,17 @@ function handleBiosLookupEvent(payload) {
         case 'biosInit':
             bk.path.value = payload.docDir || '';
             fillBiosModules(payload.modules, payload.selected);
-            if (!payload.valid) setBiosInfo('DCS-BIOS documentation not found. Enter the folder Saved Games\\DCS\\Scripts\\DCS-BIOS\\doc\\json.', true);
-            else if (payload.liveMatch) setBiosInfo(`DCS-BIOS reports ${payload.aircraft}: module ${payload.liveMatch} selected automatically.`);
+            if (!payload.valid) setBiosInfo(t('DCS-BIOS documentation not found. Enter the folder Saved Games\\DCS\\Scripts\\DCS-BIOS\\doc\\json.'), true);
+            else if (payload.liveMatch) setBiosInfo(t('DCS-BIOS reports {aircraft}: module {module} selected automatically.', { aircraft: payload.aircraft, module: payload.liveMatch }));
             if (bk.module.value) loadBiosModule();
             break;
         case 'biosModules':
             if (!payload.valid) {
-                setBiosInfo(`No DCS-BIOS documentation in ${payload.docDir} (AircraftAliases.json is missing).`, true);
+                setBiosInfo(t('No DCS-BIOS documentation in {path} (AircraftAliases.json is missing).', { path: payload.docDir }), true);
                 break;
             }
             fillBiosModules(payload.modules, bk.module.value);
-            setBiosInfo(`${payload.modules.length} modules found.`);
+            setBiosInfo(t('{count} modules found.', { count: payload.modules.length }));
             if (bk.module.value) loadBiosModule();
             break;
         case 'biosData':
@@ -97,7 +97,7 @@ function handleBiosLookupEvent(payload) {
             if (payload.offset === 0) BK.rows = [];
             BK.rows.push(...payload.rows.map(toControl));
             BK.total = payload.total;
-            if (BK.rows.length >= BK.total) setBiosInfo(`${BK.total} controls in ${BK.module}.`);
+            if (BK.rows.length >= BK.total) setBiosInfo(t('{count} controls in {name}.', { count: BK.total, name: BK.module }));
             renderBiosList();
             break;
         case 'biosError':
@@ -129,7 +129,7 @@ function renderBiosList() {
         title.textContent = controlTitle(c);
         const meta = document.createElement('div');
         meta.className = 'lk-meta';
-        meta.textContent = `${c.id} - ${c.type} - ${c.category} - ${describeInputs(c)} - value ${describeOutputs(c)}`;
+        meta.textContent = t('{id} - {type} - {category} - {inputs} - value {outputs}', { id: c.id, type: c.type, category: c.category, inputs: describeInputs(c), outputs: describeOutputs(c) });
         div.append(title, meta);
         div.addEventListener('click', () => {
             BK.selected = c;
@@ -139,7 +139,7 @@ function renderBiosList() {
         bk.list.appendChild(div);
     }
     bk.count.textContent = BK.rows.length
-        ? `${Math.min(matches.length, MAX_LIST_ROWS)} of ${matches.length} matches shown`
+        ? t('{shown} of {total} matches shown', { shown: Math.min(matches.length, MAX_LIST_ROWS), total: matches.length })
         : '';
 }
 
@@ -160,13 +160,13 @@ function pressArguments(c) {
     return { press: '1', release: '0' };
 }
 
-const reportsOnly = (c) => `${c.id} has no inputs (it only reports a value, ${describeOutputs(c)}): use it as a State / lamp control or Value control instead. Nothing was changed.`;
+const reportsOnly = (c) => t('{id} has no inputs (it only reports a value, {outputs}): use it as a State / lamp control or Value control instead. Nothing was changed.', { id: c.id, outputs: describeOutputs(c) });
 
 function fillBiosRotary(c) {
     if (!c.inputs.length) return reportsOnly(c);
     const variable = inputOf(c, 'variable_step');
     if (!hasInput(c, 'fixed_step') && !variable && !hasInput(c, 'set_state')) {
-        return `${c.id} cannot be stepped (${describeInputs(c)}): use it as a press command. Nothing was changed.`;
+        return t('{id} cannot be stepped ({inputs}): use it as a press command. Nothing was changed.', { id: c.id, inputs: describeInputs(c) });
     }
     const applied = setValues({
         bios_module: BK.module,
@@ -175,9 +175,9 @@ function fillBiosRotary(c) {
         ...labelFor(c)
     });
     const springBack = hasInput(c, 'set_state') && Array.isArray(c.positions) && c.positions.map((p) => String(p).toUpperCase()).join('/') === 'DOWN/OFF/UP';
-    const how = springBack ? 'spring-return dial: each tick presses it up / down and releases it (Dial type: Automatic)'
-        : (hasInput(c, 'fixed_step') ? 'INC / DEC per tick' : (variable ? 'analog steps' : 'absolute positions'));
-    return `Rotation filled (${applied.length} fields): ${how}.`;
+    const how = springBack ? t('spring-return dial: each tick presses it up / down and releases it (Dial type: Automatic)')
+        : (hasInput(c, 'fixed_step') ? t('INC / DEC per tick') : (variable ? t('analog steps') : t('absolute positions')));
+    return t('Rotation filled ({count} fields): {how}.', { count: applied.length, how });
 }
 
 function fillBiosPress(c) {
@@ -188,13 +188,15 @@ function fillBiosPress(c) {
         ? { push_enabled: true, bios_push_control: c.id, ...moduleIfEmpty() }
         : { bios_module: BK.module, bios_control: c.id, ...labelFor(c) };
     const applied = setValues({ ...values, bios_press_arg: press, bios_release_arg: release });
-    return `Press command filled (${applied.length} fields): sends ${c.id} ${press}${release === '' ? '' : `, then ${release} on release`}.`;
+    return t('Press command filled ({count} fields): sends {id} {press}{then}.', {
+        count: applied.length, id: c.id, press, then: release === '' ? '' : t(', then {value} on release', { value: release })
+    });
 }
 
 function fillBiosToggle(c) {
     if (!hasInput(c, 'set_state') && !inputOf(c, 'action')) {
         return c.inputs.length
-            ? `${c.id} has no set-state or toggle action (${describeInputs(c)}): pick another control. Nothing was changed.`
+            ? t('{id} has no set-state or toggle action ({inputs}): pick another control. Nothing was changed.', { id: c.id, inputs: describeInputs(c) })
             : reportsOnly(c);
     }
     const action = inputOf(c, 'action');
@@ -214,25 +216,25 @@ function fillBiosToggle(c) {
         dcs_id_comparison_value: '0',
         ...labelFor(c)
     });
-    const note = hasIntegerOutput(c) ? '' : ' This control has no value to read: set a state control yourself.';
-    return `Switch filled (${applied.length} fields): sends ${first} when state is 0, ${second} when state is 1.${note}`;
+    const note = hasIntegerOutput(c) ? '' : ` ${t('This control has no value to read: set a state control yourself.')}`;
+    return t('Switch filled ({count} fields): sends {first} when state is 0, {second} when state is 1.{note}', { count: applied.length, first, second, note });
 }
 
 const biosActionsForKind = {
     rotary: [
-        ['Auto fill rotation', fillBiosRotary, true],
-        ['Use as press command', fillBiosPress],
-        ['State / lamp control', (c) => `State control set (${setValues({ bios_state_control: c.id, ...moduleIfEmpty() }).length} fields).`],
-        ['Value control', (c) => `Value control set (${setValues({ bios_value_control: c.id, ...moduleIfEmpty() }).length} fields).`]
+        [tx('Auto fill rotation'), fillBiosRotary, true],
+        [tx('Use as press command'), fillBiosPress],
+        [tx('State / lamp control'), (c) => t('State control set ({count} fields).', { count: setValues({ bios_state_control: c.id, ...moduleIfEmpty() }).length })],
+        [tx('Value control'), (c) => t('Value control set ({count} fields).', { count: setValues({ bios_value_control: c.id, ...moduleIfEmpty() }).length })]
     ],
     push: [
-        ['Auto fill press command', fillBiosPress, true],
-        ['State / lamp control', (c) => `State control set (${setValues({ bios_state_control: c.id, ...moduleIfEmpty() }).length} fields).`],
-        ['Value control', (c) => `Value control set (${setValues({ bios_value_control: c.id, ...moduleIfEmpty() }).length} fields).`]
+        [tx('Auto fill press command'), fillBiosPress, true],
+        [tx('State / lamp control'), (c) => t('State control set ({count} fields).', { count: setValues({ bios_state_control: c.id, ...moduleIfEmpty() }).length })],
+        [tx('Value control'), (c) => t('Value control set ({count} fields).', { count: setValues({ bios_value_control: c.id, ...moduleIfEmpty() }).length })]
     ],
     toggle: [
-        ['Auto fill switch', fillBiosToggle, true],
-        ['Value control', (c) => `Value control set (${setValues({ bios_value_control: c.id, ...moduleIfEmpty() }).length} fields).`]
+        [tx('Auto fill switch'), fillBiosToggle, true],
+        [tx('Value control'), (c) => t('Value control set ({count} fields).', { count: setValues({ bios_value_control: c.id, ...moduleIfEmpty() }).length })]
     ]
 };
 
@@ -241,14 +243,15 @@ function renderBiosSelection() {
     bk.actions.textContent = '';
     bk.result.textContent = '';
     if (!c) {
-        bk.selected.textContent = 'Select a control, then fill.';
+        bk.selected.textContent = t('Select a control, then fill.');
         return;
     }
-    bk.selected.textContent = `${controlTitle(c)} - ${c.id} (${c.type}) - ${describeInputs(c)}${c.positions ? ` - positions: ${c.positions.join(' / ')}` : ''}`;
+    bk.selected.textContent = t('{title} - {id} ({type}) - {inputs}', { title: controlTitle(c), id: c.id, type: c.type, inputs: describeInputs(c) })
+        + (c.positions ? ` - ${t('positions: {list}', { list: c.positions.join(' / ') })}` : '');
     for (const [label, handler, primary] of biosActionsForKind[kind()] || []) {
         const button = document.createElement('button');
         button.className = `btn btn-sm ${primary ? 'btn-primary' : 'btn-secondary'}`;
-        button.textContent = label;
+        button.textContent = t(label);
         button.addEventListener('click', () => { bk.result.textContent = handler(c); });
         bk.actions.appendChild(button);
     }
@@ -263,7 +266,7 @@ bk.details.addEventListener('toggle', () => {
     }
 });
 bk.pathApply.addEventListener('click', () => {
-    setBiosInfo('Checking folder...');
+    setBiosInfo(t('Checking folder...'));
     $websocket.sendToPlugin({ cmd: 'biosPath', path: bk.path.value.trim() });
 });
 bk.module.addEventListener('change', loadBiosModule);

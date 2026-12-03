@@ -64,6 +64,13 @@ tests fail on bind errors. After `npm run bundle`, also run the tests against th
   `writeSetting(key, value)` (never `$settings[key] = ...`) so it lands in the variant being edited; `condition_name` and
   `variants` belong to the action itself. `$settings` is a Proxy that saves only on assignment: replace `variants` as a
   whole instead of changing it in place.
+- **Property Inspector texts are translated** (`propertyInspector/knob/i18n.js`, dictionaries in `i18n-zh.js`). New static text
+  goes into `index.html` as it is and needs an entry in `I18N_TEXT.zh_HK`; text made by a script goes through
+  `t('English text with {variables}', { variables })` (or `tx('...')` when it is kept in a table and shown later with `t()`).
+  Never build a user-visible sentence from pieces; one template per sentence, so it can be translated. English is the key and
+  the fallback. A text with inline markup gets `data-i18n` on its element and counts as one text. The tests list what is
+  missing. `zh_CN` is generated from `zh_HK` (add a character pair or a term to `ZH_CN_CHARS` / `ZH_CN_TERMS` when a test or a
+  look at the page shows a Traditional character left).
 - **Release is opt-in.** An empty release value / argument sends nothing on release; only a non-empty one is sent. The old
   `disable_release_check` flag is still honoured by the backend and converted by the Property Inspector.
 - **`source` has no stored default.** Settings saved before DCS-BIOS existed have no `source`; ones with ExportScript IDs

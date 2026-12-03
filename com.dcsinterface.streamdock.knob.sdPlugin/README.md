@@ -124,6 +124,19 @@ Improvements over upstream for knobs: multi-tick events, an optimistic value for
 stale exported value, numeric-tolerant value mapping, invert direction, a `SETUP` / `SET STATE ID` warning on the screen,
 and `touchTap` on the N4 Pro screen (handled as a press, per Mirabox guidance, next to `dialDown`/`dialUp`).
 
+## Languages
+
+The action names are translated into 14 languages (the generated `<language>.json` files). The **settings page** (Property
+Inspector) is available in English, **Traditional Chinese** (`zh_HK`) and **Simplified Chinese** (`zh_CN`, converted from the
+Traditional text, including the usual mainland terms such as `数据`, `端口`, `控件`; it has not been reviewed by a native
+speaker). The language is the one StreamDock reports; any other language shows English. A text without a translation is
+always shown in English, never blank. The SDK's own auto-translation is not used.
+
+Adding a language: `propertyInspector/knob/i18n-zh.js` holds the texts as `English text: translation` (keys are the texts of
+`index.html` with spaces collapsed, or the strings passed to `t('...')` / `tx('...')` in the scripts; `{name}` is replaced by a
+value). Register a dictionary as `I18N_TEXT.<language code>`. The tests fail when a text is missing a translation, when a
+translation drops a `{variable}`, or when a translation is left over for a text that no longer exists.
+
 ## Install
 
 Either double-click `release/com.dcsinterface.streamdock.knob.sdPlugin` (a ZIP installer), or copy the folder

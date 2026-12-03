@@ -5,6 +5,7 @@ const dgram = require('node:dgram');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const { WebSocketServer } = require('ws');
 const L = require('../logic');
@@ -1447,6 +1448,55 @@ async function integrationTests(dcsRoot, biosDocDir) {
     }
 }
 
+// Property Inspector texts (propertyInspector/knob): every English text must have a Chinese translation, so a new text
+// without one fails here instead of showing up half translated.
+async function translationTests() {
+    const piDir = path.resolve(__dirname, '..', '..', 'propertyInspector', 'knob');
+    const normalize = (text) => text.replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+    const placeholdersOf = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort().join(',');
+    // examples and code that are the same in every language
+    const NOT_TRANSLATED = new Set(['DCS ID', '...\\Saved Games\\DCS\\Scripts\\DCS-BIOS\\doc\\json', 'C:\\Program Files\\Eagle Dynamics\\DCS World', '0.0=OFF,0.1=NAV,0.2=ARM']);
+    const sandbox = { I18N_TEXT: {} };
+    vm.createContext(sandbox);
+    vm.runInContext(`${fs.readFileSync(path.join(piDir, 'i18n-zh.js'), 'utf8')};this.CHARS = ZH_CN_CHARS;`, sandbox);
+    const zhHK = sandbox.I18N_TEXT.zh_HK;
+    const zhCN = sandbox.I18N_TEXT.zh_CN;
+
+    let html = fs.readFileSync(path.join(piDir, 'index.html'), 'utf8').replace(/<style>[\s\S]*<\/style>/, '').replace(/<script[\s\S]*?<\/script>/g, '');
+    const needed = new Set();
+    for (const block of html.matchAll(/<(\w+)[^>]*\sdata-i18n(?:="[^"]*")?\s*>([\s\S]*?)<\/\1>/g)) { // inline markup: the whole inner HTML is one text
+        needed.add(normalize(block[2]));
+        html = html.replace(block[2], '');
+    }
+    for (const match of html.matchAll(/>([^<>]+)</g)) needed.add(normalize(match[1]));
+    for (const match of html.matchAll(/(?:placeholder|title)="([^"]+)"/g)) needed.add(normalize(match[1]));
+    const fromHtml = new Set([...needed].filter((text) => (/[A-Za-z]{2,}/.test(text) || text.startsWith('e.g.')) && !NOT_TRANSLATED.has(text)));
+    const fromScripts = new Set();
+    for (const file of ['index.js', 'lookup.js', 'bios-lookup.js', 'selector.js', 'variants.js']) {
+        const source = fs.readFileSync(path.join(piDir, file), 'utf8');
+        for (const match of source.matchAll(/\b(?:t|tx)\(\s*'((?:\\.|[^'\\])*)'/g)) fromScripts.add(match[1].replace(/\\\\/g, '\\').replace(/\\'/g, "'"));
+    }
+    const all = new Set([...fromHtml, ...fromScripts]);
+
+    await test('Property Inspector: every text of index.html and of the scripts has a Traditional Chinese translation', () => {
+        assert.ok(fromHtml.size > 120 && fromScripts.size > 90, `found ${fromHtml.size} static and ${fromScripts.size} script texts`);
+        assert.deepEqual([...all].filter((text) => !Object.prototype.hasOwnProperty.call(zhHK, text)), [], 'texts without a zh_HK translation');
+        assert.deepEqual(Object.keys(zhHK).filter((text) => !all.has(text)), [], 'translations of texts that no longer exist');
+    });
+    await test('Property Inspector: translations keep the {variables} of their text; zh_CN has no Traditional-only characters left', () => {
+        for (const [text, translated] of Object.entries(zhHK)) {
+            assert.equal(placeholdersOf(translated), placeholdersOf(text), `variables of "${text}"`);
+            assert.ok(translated.trim() && translated !== text, `"${text}" is translated`);
+        }
+        assert.deepEqual(Object.keys(zhCN), Object.keys(zhHK));
+        const left = new Set();
+        for (const translated of Object.values(zhCN)) for (const ch of translated) if (sandbox.CHARS.has(ch)) left.add(ch);
+        assert.deepEqual([...left], []);
+        assert.equal(zhCN['Data source'], '数据来源');
+        assert.equal(zhCN['Listen port'], '接收端口');
+    });
+}
+
 // A NUL (or any control character) in a text file makes GitHub and editors treat it as binary and break the layout.
 // It crept into a README once when PowerShell turned a backtick-zero into a NUL.
 async function hygieneTests() {
@@ -1475,6 +1525,7 @@ async function hygieneTests() {
 
 (async () => {
     await hygieneTests();
+    await translationTests();
     await unitTests();
     await selectorRenderTests();
     const dcsRoot = await lookupTests();

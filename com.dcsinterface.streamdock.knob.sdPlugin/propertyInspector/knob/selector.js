@@ -4,12 +4,12 @@
 
 const MAX_SELECTOR_ITEMS = 12;
 const ITEM_FIELDS = [
-    ['label', 'Label'],
-    ['control', 'Control'],
-    ['arg', 'Sends'],
-    ['release', 'Release'],
-    ['state_control', 'State control'],
-    ['state_value', 'Active at']
+    ['label', tx('Label')],
+    ['control', tx('Control')],
+    ['arg', tx('Sends')],
+    ['release', tx('Release')],
+    ['state_control', tx('State control')],
+    ['state_value', tx('Active at')]
 ];
 
 const sel = { box: $('#selItems'), empty: $('#selEmpty') };
@@ -38,7 +38,7 @@ function renderSelectorItems(items) {
             col.className = key === 'control' || key === 'state_control' ? 'col-5' : (key === 'label' ? 'col-4' : 'col-3');
             const caption = document.createElement('div');
             caption.className = 'lk-meta';
-            caption.textContent = label;
+            caption.textContent = t(label);
             const input = document.createElement('input');
             input.type = 'text';
             input.autocomplete = 'off';
@@ -60,14 +60,14 @@ function renderSelectorItems(items) {
             saveSelectorItems();
             renderSelectorItems();
         };
-        for (const [text, handler] of [['Up', () => move(-1)], ['Down', () => move(1)], ['Remove', () => {
+        for (const [text, handler] of [[tx('Up'), () => move(-1)], [tx('Down'), () => move(1)], [tx('Remove'), () => {
             selItems.splice(index, 1);
             saveSelectorItems();
             renderSelectorItems();
         }]]) {
             const button = document.createElement('button');
             button.className = 'btn btn-sm btn-secondary';
-            button.textContent = text;
+            button.textContent = t(text);
             button.addEventListener('click', handler);
             tools.appendChild(button);
         }
@@ -90,7 +90,7 @@ function selectCommand(c) {
 
 function createFromPositions(c) {
     const set = inputOf(c, 'set_state');
-    if (!set) return `${c.id} has no set-state input (${describeInputs(c)}): it cannot jump to a position. Use Add as option instead. Nothing was changed.`;
+    if (!set) return t('{id} has no set-state input ({inputs}): it cannot jump to a position. Use Add as option instead. Nothing was changed.', { id: c.id, inputs: describeInputs(c) });
     const count = Math.min(Number(set.max) + 1, MAX_SELECTOR_ITEMS);
     const stateControl = hasIntegerOutput(c) ? c.id : '';
     selItems = [];
@@ -105,16 +105,16 @@ function createFromPositions(c) {
     });
     saveSelectorItems();
     renderSelectorItems();
-    const note = stateControl ? '' : ' This control has no value to read, so nothing will be highlighted.';
-    return `${count} options created from the positions of ${c.id} (${applied.length} fields).${note}`;
+    const note = stateControl ? '' : ` ${t('This control has no value to read, so nothing will be highlighted.')}`;
+    return t('{count} options created from the positions of {id} ({fields} fields).{note}', { count, id: c.id, fields: applied.length, note });
 }
 
 function addAsOption(c) {
     const command = selectCommand(c);
-    if (!command) return `${c.id} has no input that can select it (${describeInputs(c)}). Nothing was changed.`;
-    if (selItems.length >= MAX_SELECTOR_ITEMS) return `At most ${MAX_SELECTOR_ITEMS} options fit on the screen.`;
+    if (!command) return t('{id} has no input that can select it ({inputs}). Nothing was changed.', { id: c.id, inputs: describeInputs(c) });
+    if (selItems.length >= MAX_SELECTOR_ITEMS) return t('At most {max} options fit on the screen.', { max: MAX_SELECTOR_ITEMS });
     const moduleName = document.querySelector('[data-key="bios_module"]').value.trim();
-    if (moduleName && moduleName !== BK.module) return `This selector is for module ${moduleName}, but ${c.id} comes from ${BK.module}. Nothing was changed.`;
+    if (moduleName && moduleName !== BK.module) return t('This selector is for module {selector}, but {id} comes from {module}. Nothing was changed.', { selector: moduleName, id: c.id, module: BK.module });
     selItems.push(cleanItem({
         label: shortTitle(c), control: c.id, arg: command.arg, release: command.release,
         state_control: hasIntegerOutput(c) ? c.id : '', state_value: '1'
@@ -122,11 +122,14 @@ function addAsOption(c) {
     setValues({ bios_module: BK.module });
     saveSelectorItems();
     renderSelectorItems();
-    return `Option ${selItems.length} added: ${c.id} ${command.arg}${hasIntegerOutput(c) ? ', active while its value is 1' : ' (no value to read, it will never highlight)'}.`;
+    return t('Option {n} added: {id} {arg}{state}.', {
+        n: selItems.length, id: c.id, arg: command.arg,
+        state: hasIntegerOutput(c) ? t(', active while its value is 1') : ` ${t('(no value to read, it will never highlight)')}`
+    });
 }
 
 biosActionsForKind.selector = [
-    ['Create from positions', createFromPositions, true],
-    ['Add as option', addAsOption]
+    [tx('Create from positions'), createFromPositions, true],
+    [tx('Add as option'), addAsOption]
 ];
 renderBiosSelection();

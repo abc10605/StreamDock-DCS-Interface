@@ -26,9 +26,9 @@ const SEAT_NAMES = { F14: { 0: 'pilot', 1: 'RIO' } };
 const crewLabel = (row) => {
     if (!row.crew) return '';
     const names = SEAT_NAMES[LK.moduleId.split('#')[0].replace(/BU$/, '')] || {};
-    return row.crew.split('+').map((n) => names[n] || `crew ${n}`).join('+');
+    return row.crew.split('+').map((n) => names[n] || t('crew {n}', { n })).join('+');
 };
-const deviceLabel = (row) => (row.device ? `${row.device}(${row.deviceId})` : `device ${row.deviceId}`);
+const deviceLabel = (row) => (row.device ? `${row.device}(${row.deviceId})` : t('device {id}', { id: row.deviceId }));
 const rowTitle = (row) => row.hint || row.element;
 
 const sendLookup = (body) => $websocket.sendToPlugin(body);
@@ -58,7 +58,7 @@ function loadModule(force = false) {
     renderList();
     renderSelection();
     if (!LK.moduleId) return;
-    setInfo(`Loading ${lk.module.selectedOptions[0].textContent}...`);
+    setInfo(t('Loading {name}...', { name: lk.module.selectedOptions[0].textContent }));
     sendLookup({ cmd: 'lookupData', path: lk.path.value.trim(), moduleId: LK.moduleId, force });
 }
 
@@ -67,18 +67,18 @@ function handleLookupEvent(payload) {
         case 'lookupInit':
             lk.path.value = payload.dcsPath || '';
             fillModuleSelect(payload.modules, payload.selected);
-            if (!payload.dcsPath) setInfo('DCS install path not found. Enter the folder that contains Mods\\aircraft.', true);
-            else if (!payload.modules.length) setInfo('No modules with a clickable cockpit found in this path.', true);
-            else if (payload.liveMatch) setInfo(`DCS is running ${payload.liveModule}: module selected automatically.`);
+            if (!payload.dcsPath) setInfo(t('DCS install path not found. Enter the folder that contains Mods\\aircraft.'), true);
+            else if (!payload.modules.length) setInfo(t('No modules with a clickable cockpit found in this path.'), true);
+            else if (payload.liveMatch) setInfo(t('DCS is running {module}: module selected automatically.', { module: payload.liveModule }));
             if (lk.module.value) loadModule();
             break;
         case 'lookupModules':
             if (!payload.valid) {
-                setInfo(`Path not found: ${payload.dcsPath} (needs Mods\\aircraft inside)`, true);
+                setInfo(t('Path not found: {path} (needs Mods\\aircraft inside)', { path: payload.dcsPath }), true);
                 break;
             }
             fillModuleSelect(payload.modules, lk.module.value);
-            setInfo(`${payload.modules.length} modules found.`);
+            setInfo(t('{count} modules found.', { count: payload.modules.length }));
             if (lk.module.value) loadModule();
             break;
         case 'lookupData':
@@ -86,7 +86,7 @@ function handleLookupEvent(payload) {
             if (payload.offset === 0) LK.rows = [];
             LK.rows.push(...payload.rows.map(toRow));
             LK.total = payload.total;
-            if (LK.rows.length >= LK.total) setInfo(`${LK.total} clickable elements in ${lk.module.selectedOptions[0].textContent}.`);
+            if (LK.rows.length >= LK.total) setInfo(t('{count} clickable elements in {name}.', { count: LK.total, name: lk.module.selectedOptions[0].textContent }));
             renderList();
             break;
         case 'lookupError':
@@ -119,7 +119,9 @@ function renderList() {
         const meta = document.createElement('div');
         meta.className = 'lk-meta';
         const crew = crewLabel(row);
-        meta.textContent = `${deviceLabel(row)} - btn ${row.button} - ${row.type} - DCS ID ${row.dcsId || '-'} - click ${row.value || '-'} - ${row.min}..${row.max}${crew ? ` - ${crew}` : ''}`;
+        meta.textContent = t('{device} - btn {button} - {type} - DCS ID {id} - click {value} - {min}..{max}', {
+            device: deviceLabel(row), button: row.button, type: row.type, id: row.dcsId || '-', value: row.value || '-', min: row.min, max: row.max
+        }) + (crew ? ` - ${crew}` : '');
         div.append(title, meta);
         div.addEventListener('click', () => {
             LK.selected = row;
@@ -129,7 +131,7 @@ function renderList() {
         lk.list.appendChild(div);
     }
     lk.count.textContent = LK.rows.length
-        ? `${Math.min(matches.length, MAX_LIST_ROWS)} of ${matches.length} matches shown`
+        ? t('{shown} of {total} matches shown', { shown: Math.min(matches.length, MAX_LIST_ROWS), total: matches.length })
         : '';
 }
 
@@ -182,8 +184,8 @@ function fillRotation(row) {
         ...labelValues(row)
     };
     const applied = setValues(values);
-    const note = step > 0 ? '' : ' Click value is 0 (axis type): set "Increment per tick" yourself.';
-    return `Rotation filled (${applied.length} fields).${note}`;
+    const note = step > 0 ? '' : ` ${t('Click value is 0 (axis type): set "Increment per tick" yourself.')}`;
+    return t('Rotation filled ({count} fields).{note}', { count: applied.length, note });
 }
 
 function fillPress(row) {
@@ -196,7 +198,7 @@ function fillPress(row) {
         release_value: releaseValue(row),
         ...(rotary ? {} : labelValues(row))
     };
-    return `Press command filled (${setValues(values).length} fields).`;
+    return t('Press command filled ({count} fields).', { count: setValues(values).length });
 }
 
 function siblings(row) {
@@ -219,24 +221,24 @@ function fillToggle(row) {
         dcs_id_comparison_value: '0',
         ...labelValues(row)
     };
-    return `Switch filled (${setValues(values).length} fields): sends ${first} when state is 0, ${second} when state is 1.`;
+    return t('Switch filled ({count} fields): sends {first} when state is 0, {second} when state is 1.', { count: setValues(values).length, first, second });
 }
 
 const actionsForKind = {
     rotary: [
-        ['Auto fill rotation', fillRotation, true],
-        ['Use as press command', fillPress],
-        ['State / lamp ID', (row) => `State ID set (${setValues({ dcs_id_compare_monitor: idValue(row.dcsId) }).length} field).`],
-        ['Value DCS ID', (row) => `Value ID set (${setValues({ dcs_id_string_monitor: idValue(row.dcsId) }).length} field).`]
+        [tx('Auto fill rotation'), fillRotation, true],
+        [tx('Use as press command'), fillPress],
+        [tx('State / lamp ID'), (row) => t('State ID set ({count} field).', { count: setValues({ dcs_id_compare_monitor: idValue(row.dcsId) }).length })],
+        [tx('Value DCS ID'), (row) => t('Value ID set ({count} field).', { count: setValues({ dcs_id_string_monitor: idValue(row.dcsId) }).length })]
     ],
     push: [
-        ['Auto fill press command', fillPress, true],
-        ['State / lamp ID', (row) => `State ID set (${setValues({ dcs_id_compare_monitor: idValue(row.dcsId) }).length} field).`],
-        ['Value DCS ID', (row) => `Value ID set (${setValues({ dcs_id_string_monitor: idValue(row.dcsId) }).length} field).`]
+        [tx('Auto fill press command'), fillPress, true],
+        [tx('State / lamp ID'), (row) => t('State ID set ({count} field).', { count: setValues({ dcs_id_compare_monitor: idValue(row.dcsId) }).length })],
+        [tx('Value DCS ID'), (row) => t('Value ID set ({count} field).', { count: setValues({ dcs_id_string_monitor: idValue(row.dcsId) }).length })]
     ],
     toggle: [
-        ['Auto fill switch', fillToggle, true],
-        ['Value DCS ID', (row) => `Value ID set (${setValues({ dcs_id_string_monitor: idValue(row.dcsId) }).length} field).`]
+        [tx('Auto fill switch'), fillToggle, true],
+        [tx('Value DCS ID'), (row) => t('Value ID set ({count} field).', { count: setValues({ dcs_id_string_monitor: idValue(row.dcsId) }).length })]
     ]
 };
 
@@ -245,15 +247,17 @@ function renderSelection() {
     lk.actions.textContent = '';
     lk.result.textContent = '';
     if (!row) {
-        lk.selected.textContent = 'Select a row, then fill.';
+        lk.selected.textContent = t('Select a row, then fill.');
         return;
     }
     const crew = crewLabel(row);
-    lk.selected.textContent = `${rowTitle(row)} - ${deviceLabel(row)}, btn ${row.button}, DCS ID ${row.dcsId || '-'}, click ${row.value || '-'}${crew ? `, ${crew}` : ''}`;
+    lk.selected.textContent = t('{title} - {device}, btn {button}, DCS ID {id}, click {value}', {
+        title: rowTitle(row), device: deviceLabel(row), button: row.button, id: row.dcsId || '-', value: row.value || '-'
+    }) + (crew ? `, ${crew}` : '');
     for (const [label, handler, primary] of actionsForKind[kind()] || []) {
         const button = document.createElement('button');
         button.className = `btn btn-sm ${primary ? 'btn-primary' : 'btn-secondary'}`;
-        button.textContent = label;
+        button.textContent = t(label);
         button.addEventListener('click', () => { lk.result.textContent = handler(row); });
         lk.actions.appendChild(button);
     }
@@ -268,7 +272,7 @@ lk.details.addEventListener('toggle', () => {
     }
 });
 lk.pathApply.addEventListener('click', () => {
-    setInfo('Checking path...');
+    setInfo(t('Checking path...'));
     sendLookup({ cmd: 'lookupPath', path: lk.path.value.trim() });
 });
 lk.module.addEventListener('change', () => loadModule());
