@@ -22,18 +22,22 @@ whose actions are keys only. Data sources: DCS-BIOS (default) and DCS-ExportScri
 com.dcsinterface.streamdock.knob.sdPlugin/   the plugin itself (what gets installed)
   manifest.json                              12 actions: rotary, push, toggle, selector, label, condition (Knob); keypush, keyswitch, keyincrement, keyselector, keylabel, keycondition (Keypad)
   plugin/                                    Node.js backend + tests
-    index.js                                 entry: conditions, per-action handlers, rendering, links, Property Inspector messages
+    index.js                                 entry: wiring, per-action handlers, rendering, links (~350 lines)
+    conditions.js / commands.js              conditions (named values, variants); ExportScript press / release / tap / rotate + second-press latch
+    pi-messages.js                           messages from the Property Inspector (lookups, connection, status)
+    timing.js                                the timings shared by the modules (optimistic value, tap pulse, render rate)
     logic.js                                 pure value logic (steps, ranges, mapping, comparisons)
     render.js                                SVG rendering of knob / key screens, the mode selector (+ hit test) and the label
     dcs.js                                   ExportScript UDP link (listen 1726, send 26027)
     bios.js / bios-docs.js / bios-actions.js DCS-BIOS stream parser, doc\json reader, BIOS action logic
     selector-actions.js                      mode selector logic (current option, step, select, tap)
     lookup.js                                ExportScript ID lookup (clickabledata via fengari)
-    test/run.js                              all tests (unit + integration with fake StreamDock / ExportScript / DCS-BIOS)
+    test/run.js                              runs the test files in order (harness.js: runner, fakes, startPlugin(); *.test.js: unit,
+                                             lookup, bios, repo checks; integration/*.js: one group per feature, sharing one plugin process)
   shared/defaults.js                         default settings of every action: the ONE copy, required by the plugin and loaded by the Property Inspector
   propertyInspector/knob/                    settings UI: index.html, index.js, lookup.js, bios-lookup.js, selector.js, variants.js (conditions), i18n.js + i18n-zh.js (translations)
   static/, *.json                            icons and language files (language files are GENERATED, see below)
-tools/                                       gen-locales.js (writes the 14 language files), make-exportscript-module.js
+tools/                                       gen-locales.js (writes the 14 language files), make-exportscript-module.js, sim/ (browser simulator of the host)
 docs/                                        analysis notes (why the original plugin fails with DCS-BIOS 0.11)
 ```
 
@@ -96,9 +100,14 @@ tests fail on bind errors. After `npm run bundle`, also run the tests against th
 
 ## Testing without hardware
 
-`test/run.js` starts the real backend against fake StreamDock (WebSocket), fake ExportScript (UDP) and fake DCS-BIOS
+The integration tests (`startPlugin()` in `test/harness.js`) start the real backend against fake StreamDock (WebSocket), fake ExportScript (UDP) and fake DCS-BIOS
 (multicast + command port). New behaviour needs a test there: unit test for pure logic, integration test for event flows.
-A StreamDock host emulator for checking the Property Inspector in a browser is kept outside the repository (local only).
+The settings page has no automated test: check it with `tools/sim` (`node tools/sim/sim.js`, see its README). It runs the real
+plugin and shows the page and the key / knob image in a browser, with `?lang=zh_HK` for the translations. The simulator and the
+tests use the same UDP ports, so never run both at once. A frame that is already open keeps its old scripts: reload it.
+
+Integration tests are groups in `test/integration/`, run in the order listed in `test/run.js`, on ONE plugin process: a group may
+rely on what the earlier ones left (BIOS stream state, global settings). Add a new group at the end unless it needs a clean slate.
 
 ## Not verified on real N4 Pro hardware
 

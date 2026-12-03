@@ -27,6 +27,7 @@ Everything about the plugin (settings, data sources, connection, ports, build an
 |---|---|
 | `com.dcsinterface.streamdock.knob.sdPlugin/` | the plugin: `manifest.json`, `plugin/` (Node.js backend and tests), `propertyInspector/` (settings page, in English / Traditional / Simplified Chinese), `shared/` (default settings used by both), `static/`, language files |
 | `tools/gen-locales.js` | regenerates the 14 language files |
+| `tools/sim/` | a browser simulator of the StreamDock host: the settings page and the key / knob image, with the real plugin behind them |
 | `tools/make-exportscript-module.js` | creates a missing DCS-ExportScript module file (for example `F-14BU.lua`) from the base module plus the arguments of the aircraft's `clickabledata.lua` |
 | `docs/original-plugin-dcs-bios.md` | why the original plugin's DCS-BIOS button loses its values with DCS-BIOS 0.11 (measurements, root cause) |
 

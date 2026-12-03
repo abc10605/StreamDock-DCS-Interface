@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>StreamDock simulator</title>
+<style>
+  body { margin: 0; font: 13px Segoe UI, Arial, sans-serif; background: #111; color: #ddd; display: flex; height: 100vh; }
+  #left { width: 360px; padding: 12px; box-sizing: border-box; border-right: 1px solid #333; overflow: auto; }
+  #right { flex: 1; }
+  iframe { width: 100%; height: 100%; border: 0; background: #2a2a2a; }
+  #screen { max-width: 176px; height: 112px; border: 2px solid #555; border-radius: 6px; display: block; margin: 8px 0; }
+  button { margin: 2px; }
+  pre { background: #1b1b1b; padding: 6px; max-height: 200px; overflow: auto; white-space: pre-wrap; }
+  input { width: 200px; }
+</style>
+</head>
+<body>
+<div id="left">
+  <div><b id="kindTitle"></b> &nbsp; <a href="?kind=rotary" style="color:#8cf">rotary</a> <a href="?kind=push" style="color:#8cf">push</a> <a href="?kind=toggle" style="color:#8cf">toggle</a> <a href="?kind=keypush" style="color:#8cf">keypush</a> <a href="?kind=keyswitch" style="color:#8cf">keyswitch</a> <a href="?kind=keyincrement" style="color:#8cf">keyincrement</a></div>
+  <img id="screen" alt="knob screen">
+  <div>
+    <button onclick="ev('dialRotate', 1)">rotate +1</button>
+    <button onclick="ev('dialRotate', -1)">rotate -1</button>
+    <button onclick="ev('dialRotate', 3)">rotate +3</button>
+    <button onclick="ev('dialDown')">dialDown</button>
+    <button onclick="ev('dialUp')">dialUp</button>
+    <button onclick="ev('touchTap')">touchTap</button>
+    <button onclick="ev('keyDown')">keyDown</button>
+    <button onclick="ev('keyUp')">keyUp</button>
+  </div>
+  <div style="margin-top:8px">fake DCS packet:<br>
+    <input id="dcsIn" value="Header*400=0.3:500=1:600=0.1"> <button onclick="sendDcs()">send</button></div>
+  <div style="margin-top:8px">alerts: <span id="alerts">0</span></div>
+  <div>commands received by fake DCS:</div><pre id="cmds"></pre>
+  <div>DCS-BIOS commands (fake 7778):</div><pre id="bcmds"></pre>
+  <div>settings stored:</div><pre id="settings"></pre>
+</div>
+<div id="right"><iframe id="pi"></iframe></div>
+<script>
+  const kind = new URLSearchParams(location.search).get('kind') || 'rotary';
+  const context = 'CTX-' + kind;
+  const action = 'com.dcsinterface.streamdock.knob.' + kind;
+  document.getElementById('kindTitle').textContent = action;
+  const ev = (name, ticks) => fetch(`/__event?kind=${kind}&name=${name}&ticks=${ticks || 1}`);
+  const sendDcs = () => fetch('/__dcs?data=' + encodeURIComponent(document.getElementById('dcsIn').value));
+  async function poll() {
+    const s = await (await fetch('/__state')).json();
+    if (s.images[context]) document.getElementById('screen').src = s.images[context];
+    document.getElementById('alerts').textContent = s.alerts[context] || 0;
+    document.getElementById('cmds').textContent = s.commands.join('\n');
+    document.getElementById('bcmds').textContent = s.biosCommands.join('\n');
+    document.getElementById('settings').textContent = JSON.stringify(s.settings[context] || {}, null, 1);
+  }
+  setInterval(poll, 300);
+  fetch('/__appear?kind=' + kind).then(() => {
+    const frame = document.getElementById('pi');
+    frame.onload = () => frame.contentWindow.connectElgatoStreamDeckSocket(location.port, context, 'registerPropertyInspector',
+      JSON.stringify({ application: { language: new URLSearchParams(location.search).get('lang') || 'en' } }), JSON.stringify({ action, context }));
+    frame.src = '/propertyInspector/knob/index.html';
+  });
+</script>
+</body>
+</html>

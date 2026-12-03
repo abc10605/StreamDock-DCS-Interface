@@ -270,9 +270,13 @@ afterwards; `Export.log` then shows `File Path: ...\F-14BU.lua`.
 
 Needs Node 20 (`cd plugin && npm install`).
 
-- `npm test` - unit tests for the ported logic, the DCS-BIOS stream parser and docs loader, plus an integration run of
-  the real plugin process against a fake StreamDock (WebSocket), a fake ExportScript (UDP) and a fake DCS-BIOS
-  (multicast stream, command port). `PLUGIN_ENTRY=build/index.js npm test` tests the bundle.
+- `npm test` - unit tests for the ported logic, the DCS-BIOS stream parser and docs loader, checks of the repository
+  (translations, shared defaults, no control characters), plus integration tests of the real plugin process against a fake
+  StreamDock (WebSocket), a fake ExportScript (UDP) and a fake DCS-BIOS (multicast stream, command port). The files are in
+  `plugin/test/` (`run.js` runs them; `integration/` has one file per feature). `PLUGIN_ENTRY=build/index.js npm test` tests
+  the bundle.
+- `node tools/sim/sim.js` (repository root) - a browser simulator of the StreamDock host to look at the settings page and the
+  key / knob image (see `tools/sim/README.md`); not part of the tests.
 - `npm run bundle` - single-file backend in `plugin/build` (StreamDock's Node has no `ws` / `log4js`).
 - `npm run package` - writes `release/<name>.sdPlugin` from the bundle.
 - `npm run build` - bundle + install into the StreamDock plugins folder (kills the running plugin process).
