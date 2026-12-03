@@ -14,7 +14,10 @@ const bk = {
     count: $('#bkCount'),
     selected: $('#bkSelected'),
     actions: $('#bkActions'),
-    result: $('#bkResult')
+    result: $('#bkResult'),
+    detect: $('#bkDetect'),
+    detectState: $('#bkDetectState'),
+    detected: $('#bkDetected')
 };
 
 // [id, category, type, description, [[interface, max, argument, step]...], [[type, max, maxLength]...], positions|null]
@@ -63,6 +66,7 @@ function fillBiosModules(modules, selected) {
 }
 
 function loadBiosModule() {
+    if (DT.running) stopDetect();
     BK.module = bk.module.value;
     BK.rows = [];
     BK.total = 0;
@@ -99,6 +103,9 @@ function handleBiosLookupEvent(payload) {
             BK.total = payload.total;
             if (BK.rows.length >= BK.total) setBiosInfo(t('{count} controls in {name}.', { count: BK.total, name: BK.module }));
             renderBiosList();
+            break;
+        case 'biosDetected':
+            renderDetected(payload);
             break;
         case 'biosError':
             if (payload.module === BK.module) setBiosInfo(payload.message, true);
@@ -260,6 +267,78 @@ function renderBiosSelection() {
     }
 }
 
+// ---- detect a control from the cockpit -------------------------------------------------------------------------
+// The plugin watches the DCS-BIOS stream while the user operates the control in DCS and names what moved (bios-detect.js).
+
+const DT = { running: false, timer: null };
+
+function setDetecting(on) {
+    DT.running = on;
+    clearInterval(DT.timer);
+    DT.timer = on ? setInterval(() => $websocket.sendToPlugin({ cmd: 'biosDetectPoll' }), 600) : null;
+    bk.detect.textContent = on ? t('Stop detecting') : t('Detect from cockpit');
+    if (!on) bk.detectState.textContent = '';
+}
+
+function startDetect() {
+    if (!BK.module) {
+        bk.detectState.textContent = t('Choose a module first.');
+        return;
+    }
+    bk.detected.textContent = '';
+    bk.detected.hidden = true;
+    setDetecting(true);
+    $websocket.sendToPlugin({ cmd: 'biosDetectStart', module: BK.module, path: bk.path.value.trim() });
+}
+
+function stopDetect() {
+    $websocket.sendToPlugin({ cmd: 'biosDetectStop' });
+    setDetecting(false);
+}
+
+// Choosing a candidate is like clicking the control in the list: the fill buttons appear.
+function pickDetected(row) {
+    BK.selected = toControl(row);
+    stopDetect();
+    bk.detected.hidden = true;
+    renderBiosList();
+    renderBiosSelection();
+    bk.selected.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+function describeChange(candidate) {
+    if (candidate.kind === 'text') return t('text: {text}', { text: candidate.text });
+    const change = t('{from} -> {to}', { from: candidate.from, to: candidate.to });
+    return candidate.label ? `${change} (${candidate.label})` : change;
+}
+
+function renderDetected(payload) {
+    if (!DT.running) return;
+    if (!payload.active) {
+        setDetecting(false);
+        if (payload.expired) bk.detectState.textContent = t('Detection stopped (it listens for two minutes).');
+        return;
+    }
+    if (!payload.receiving) bk.detectState.textContent = t('No DCS-BIOS data: start a mission (or check the connection below).');
+    else if (payload.phase === 'baseline') bk.detectState.textContent = t('Do not touch anything in the cockpit for a moment...');
+    else bk.detectState.textContent = payload.candidates.length ? t('Found: click the control you meant.') : t('Now operate the control in the cockpit (a switch, a knob or a button).');
+    bk.detected.hidden = !payload.candidates.length;
+    bk.detected.textContent = '';
+    for (const candidate of payload.candidates) {
+        const control = toControl(candidate.row);
+        const div = document.createElement('div');
+        div.className = 'lk-row';
+        const title = document.createElement('div');
+        title.className = 'lk-hint';
+        title.textContent = controlTitle(control);
+        const meta = document.createElement('div');
+        meta.className = 'lk-meta';
+        meta.textContent = `${control.id} - ${describeChange(candidate)}${candidate.hasInputs ? '' : ` - ${t('reports a value only')}`}`;
+        div.append(title, meta);
+        div.addEventListener('click', () => pickDetected(candidate.row));
+        bk.detected.appendChild(div);
+    }
+}
 // ---- events ---------------------------------------------------------------------------------------------------
 
 bk.details.addEventListener('toggle', () => {
@@ -274,5 +353,6 @@ bk.pathApply.addEventListener('click', () => {
 });
 bk.module.addEventListener('change', loadBiosModule);
 bk.reload.addEventListener('click', loadBiosModule);
+bk.detect.addEventListener('click', () => (DT.running ? stopDetect() : startDetect()));
 bk.search.addEventListener('input', renderBiosList);
 renderBiosSelection();

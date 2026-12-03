@@ -10,6 +10,7 @@ const biosDocs = require('./bios-docs');
 const { createSelectorActions } = require('./selector-actions');
 const { createConditions } = require('./conditions');
 const { createCommands } = require('./commands');
+const { createDetector } = require('./bios-detect');
 const { createPiMessages } = require('./pi-messages');
 const { renderKnob, renderSelector, renderLabel } = require('./render');
 const { OPTIMISTIC_MS, MIN_RENDER_MS } = require('./timing');
@@ -131,6 +132,7 @@ function renderNow(context, force) {
         image = renderSelector(selectorActions.buildView(context, s), size);
     } else {
         const view = withLatch(context, s, buildView(context, s));
+        if (rt.behavior === 'rotary' && s.show_bar === false) view.fraction = null; // the range bar is optional
         if (!view.warn && typeof view.value === 'string' && view.value !== '--') view.value = L.substringText(s, view.value);
         // label_only (push / switch): the label, big and centred, replaces the value text; set-up warnings still show
         if (s.label_only && !view.warn && (rt.behavior === 'push' || rt.behavior === 'toggle')) {
@@ -210,7 +212,8 @@ const { press, release, pulse, toggleSwitch, rotate, withLatch } = createCommand
 
 // ---- Property Inspector messages --------------------------------------------------------------------------------
 
-const { handlePropertyInspector } = createPiMessages({ plugin, Plugins, dcs, bios, log, getDocDir, ensureBios, conditionCatalog });
+const detector = createDetector({ bios, getDocDir });
+const { handlePropertyInspector } = createPiMessages({ plugin, Plugins, dcs, bios, log, getDocDir, ensureBios, conditionCatalog, detector });
 
 
 // ---- actions --------------------------------------------------------------------------------------------------

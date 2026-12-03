@@ -119,4 +119,32 @@ module.exports = async function dcsBiosTests(ctx) {
         emit('sendToPlugin', 'rotary', 'R1', { cmd: 'biosPath', path: 'Z:\\nope' });
         assert.equal((await waitFor(() => replies('biosModules')[0], 'biosModules')).payload.valid, false);
     });
+
+    await test('Property Inspector: detecting a DCS-BIOS control from the cockpit (baseline, candidates, stop)', async () => {
+        const from = received.length;
+        const detections = () => received.slice(from).filter((m) => m.event === 'sendToPropertyInspector' && m.payload.event === 'biosDetected').map((m) => m.payload);
+        await sendBios(biosFrame({ knob: 3 })); // the plugin knows a value to compare with
+        await sleep(100);
+        emit('sendToPlugin', 'rotary', 'R1', { cmd: 'biosDetectStart', module: 'F-TEST', path: biosDocDir, baselineMs: 60 });
+        const started = (await waitFor(() => detections()[0], 'start reply'));
+        assert.equal(started.active, true);
+        assert.equal(started.phase, 'baseline');
+        assert.equal(started.receiving, true, 'the stream is arriving');
+        await sleep(150);
+        await sendBios(biosFrame({ knob: 7 })); // the user turns the selector
+        const turned = async () => {
+            emit('sendToPlugin', 'rotary', 'R1', { cmd: 'biosDetectPoll' });
+            await sleep(120);
+            return detections().at(-1);
+        };
+        let latest = await turned();
+        await waitFor(async () => (latest = await turned()).candidates.some((c) => c.id === 'KNOB_SEL'), 'KNOB_SEL detected');
+        assert.equal(latest.phase, 'listening');
+        const knob = latest.candidates.find((c) => c.id === 'KNOB_SEL');
+        assert.deepEqual([knob.kind, knob.from, knob.to, knob.label, knob.hasInputs], ['value', 3, 7, 'P7', true]);
+        assert.equal(knob.row[0], 'KNOB_SEL', 'the compact row the lookup list uses');
+        emit('sendToPlugin', 'rotary', 'R1', { cmd: 'biosDetectStop' });
+        await waitFor(() => detections().at(-1).active === false, 'stopped');
+        assert.deepEqual(detections().at(-1).candidates, []);
+    });
 };

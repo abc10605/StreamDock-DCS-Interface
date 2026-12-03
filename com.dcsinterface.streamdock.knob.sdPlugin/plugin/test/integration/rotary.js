@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { test, sleep } = require('../harness');
 
 module.exports = async function rotaryTests(ctx) {
-    const { commands, sendState, waitFor, emit, appear, images, lastSvg, alerts, cmdIndex, nextCommands, rotary } = ctx;
+    const { commands, sendState, waitFor, emit, appear, appearKey, images, lastSvg, alerts, cmdIndex, nextCommands, rotary } = ctx;
 
     await test('registers and draws the knob screen on willAppear', async () => {
         appear('rotary', 'R1', rotary);
@@ -96,5 +96,21 @@ module.exports = async function rotaryTests(ctx) {
         await waitFor(() => alerts('R2') === 1, 'showAlert');
         await sleep(100);
         assert.equal(commands.length, from);
+    });
+
+    await test('the range bar is optional (rotary and increment key); on by default', async () => {
+        const hasBar = (context) => lastSvg(context).includes('rgb(56,64,82)') && lastSvg(context).includes('rgb(90,165,255)');
+        appear('rotary', 'RB1', { ...rotary, push_enabled: false });
+        appear('rotary', 'RB2', { ...rotary, push_enabled: false, show_bar: false });
+        appearKey('keyincrement', 'RB3', { ...rotary, push_enabled: false });
+        appearKey('keyincrement', 'RB4', { ...rotary, push_enabled: false, show_bar: false });
+        await waitFor(() => ['RB1', 'RB2', 'RB3', 'RB4'].every((c) => images(c).length), 'RB images');
+        sendState('H*400=0.5');
+        await waitFor(() => lastSvg('RB1').includes('>0.5<') && lastSvg('RB2').includes('>0.5<'), 'value shown');
+        assert.ok(hasBar('RB1') && hasBar('RB3'), 'the bar is drawn by default');
+        assert.ok(!hasBar('RB2') && !hasBar('RB4'), 'no bar when switched off');
+        assert.ok(lastSvg('RB2').includes('>HDG<'), 'label and value stay');
+        emit('didReceiveSettings', 'rotary', 'RB2', { settings: { ...rotary, push_enabled: false, show_bar: true }, controller: 'Knob', width: 176, height: 112 });
+        await waitFor(() => hasBar('RB2'), 'the bar comes back when switched on');
     });
 };

@@ -44,6 +44,8 @@ class BiosStream {
         this.aircraft = '';
         this.frames = 0;
         this.changed = false;
+        this.onWordChange = null; // (address, oldWord, newWord) for a word that changes after it has been seen once (bios-detect.js)
+        this.pendingChanges = []; // changed words of the frame being read: reported at its end, unless the frame is a new aircraft
     }
 
     // Feeds raw stream bytes; returns true when any stored word changed.
@@ -102,9 +104,11 @@ class BiosStream {
 
     write(address, word) {
         const index = (address & 0xfffe) >> 1;
-        if (this.words[index] !== word) {
+        const previous = this.words[index];
+        if (previous !== word) {
             this.words[index] = word;
             this.changed = true;
+            if (this.onWordChange && previous >= 0 && this.pendingChanges.length < MAX_FRAME_WRITES) this.pendingChanges.push([index << 1, previous, word]);
         }
         if (this.frame.size < MAX_FRAME_WRITES) this.frame.set(index, word);
     }
@@ -112,7 +116,11 @@ class BiosStream {
     endFrame() {
         this.frames++;
         const name = this.readString(ACFT_NAME_ADDRESS, ACFT_NAME_LENGTH);
-        if (name !== undefined && name !== this.aircraft) {
+        const newAircraft = name !== undefined && name !== this.aircraft;
+        const changes = this.pendingChanges;
+        this.pendingChanges = [];
+        if (this.onWordChange && !newAircraft) for (const [address, previous, word] of changes) this.onWordChange(address, previous, word);
+        if (newAircraft) {
             // New aircraft: drop everything except what this frame carried.
             this.words.fill(-1);
             for (const [index, word] of this.frame) this.words[index] = word;

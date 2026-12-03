@@ -7,7 +7,9 @@ const lookup = require('./lookup');
 const MAX_DEBUG_ENTRIES = 300;
 const LOOKUP_CHUNK = 150;
 
-function createPiMessages({ plugin, Plugins, dcs, bios, log, getDocDir, ensureBios, conditionCatalog }) {
+const { DEFAULT_BASELINE_MS } = require('./bios-detect');
+
+function createPiMessages({ plugin, Plugins, dcs, bios, log, getDocDir, ensureBios, conditionCatalog, detector }) {
     const lookupCache = new Map(); // "<dcs path>|<module id>" -> rows
 
     function saveLookupSettings(patch) {
@@ -62,6 +64,12 @@ function createPiMessages({ plugin, Plugins, dcs, bios, log, getDocDir, ensureBi
         plugin.setGlobalSettings({ ...current, bios: { ...(current.bios || {}), ...patch } });
     }
 
+    // What the detection found so far, and whether DCS-BIOS is delivering data at all.
+    function detectorReply() {
+        const status = bios.status();
+        return { event: 'biosDetected', ...detector.state(), receiving: status.packets > 0 && status.lastPacketAgeMs !== null && status.lastPacketAgeMs < 3000 };
+    }
+
     function handleBiosLookup(payload, reply) {
         switch (payload.cmd) {
             case 'biosInit': {
@@ -98,6 +106,20 @@ function createPiMessages({ plugin, Plugins, dcs, bios, log, getDocDir, ensureBi
                 }
                 break;
             }
+            case 'biosDetectStart': {
+                ensureBios();
+                const baseline = Number(payload.baselineMs);
+                detector.start(payload.module, Number.isFinite(baseline) ? Math.min(5000, Math.max(0, baseline)) : DEFAULT_BASELINE_MS, String(payload.path || '').trim());
+                reply(detectorReply());
+                break;
+            }
+            case 'biosDetectPoll':
+                reply(detectorReply());
+                break;
+            case 'biosDetectStop':
+                detector.stop();
+                reply(detectorReply());
+                break;
             default:
         }
     }

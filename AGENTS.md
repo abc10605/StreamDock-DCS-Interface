@@ -30,6 +30,7 @@ com.dcsinterface.streamdock.knob.sdPlugin/   the plugin itself (what gets instal
     render.js                                SVG rendering of knob / key screens, the mode selector (+ hit test) and the label
     dcs.js                                   ExportScript UDP link (listen 1726, send 26027)
     bios.js / bios-docs.js / bios-actions.js DCS-BIOS stream parser, doc\json reader, BIOS action logic
+    bios-detect.js                           "Detect from cockpit": baseline noise, then which controls changed (uses BiosStream.onWordChange)
     selector-actions.js                      mode selector logic (current option, step, select, tap)
     lookup.js                                ExportScript ID lookup (clickabledata via fengari)
     test/run.js                              runs the test files in order (harness.js: runner, fakes, startPlugin(); *.test.js: unit,

@@ -244,6 +244,13 @@ has no stored source: if it carries ExportScript IDs it stays on ExportScript, o
   one is used), selects the module of the aircraft in the stream (`AircraftAliases.json`, so `F-14BU` -> `F-14`),
   and fills module, control, step size and press arguments from the control's interfaces. Controls without inputs
   (gauges, lamps) are refused for commands and can be used as state or value controls.
+- **Detect from cockpit** (in the DCS-BIOS Lookup): pick the module, press the button, leave the cockpit alone for about
+  1.5 s (words that change by themselves, such as clocks and gauges, are learnt and ignored), then operate the control in
+  DCS. The controls whose output changed are listed (those with inputs first, with the change such as `0 -> 2 (NAV)`);
+  clicking one selects it like a click in the list, and the fill buttons work as usual. It listens for two minutes at most
+  and needs a running mission. Backend: `plugin/bios-detect.js`.
+- **Range bar** (rotary and increment key): *Show the range bar* (`show_bar`, on by default) can switch the bar under the
+  value off.
 - The *DCS connection* panel shows DCS-BIOS status (aircraft, packets, largest packet). It can only receive while a
   mission runs and `Scripts\DCS-BIOS\BIOS.lua` is loaded from `Export.lua`. The DCS-BIOS Hub is not needed.
 

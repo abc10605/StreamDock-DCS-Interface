@@ -118,18 +118,45 @@ function getControl(docDir, moduleName, identifier) {
     return null;
 }
 
-// Compact rows for the Property Inspector.
+// A compact row for the Property Inspector.
 // [id, category, type, description, [[interface, max, argument, step]...], [[type, max, maxLength]...], positions|null]
+const rowOf = (c) => [c.id, c.category, c.type, c.description,
+    c.inputs.map((i) => [i.interface, i.max ?? '', i.argument ?? '', i.step ?? '']),
+    c.outputs.map((o) => [o.type, o.max ?? '', o.maxLength ?? '']),
+    c.positions];
+
+// Even stream address -> the controls that have an output in that 16-bit word (strings: every word of the text).
+function addressIndex(docDir, moduleName) {
+    loadModule(docDir, moduleName);
+    const entry = cache.get(`${docDir}|${moduleName}`);
+    if (!entry.index) {
+        const index = new Map();
+        const add = (address, control) => {
+            const list = index.get(address) || [];
+            if (!list.includes(control)) list.push(control);
+            index.set(address, list);
+        };
+        for (const control of entry.controls.values()) {
+            if (control.type === 'metadata') continue;
+            for (const o of control.outputs) {
+                if (!Number.isFinite(o.address)) continue;
+                if (o.type === 'integer') add(o.address & 0xfffe, control);
+                else if (o.type === 'string') for (let offset = 0; offset < (o.maxLength || 0); offset += 2) add((o.address + offset) & 0xfffe, control);
+            }
+        }
+        entry.index = index;
+    }
+    return entry.index;
+}
+
+// Compact rows for the Property Inspector.
 function lookupRows(docDir, moduleName) {
     const rows = [];
     for (const c of loadModule(docDir, moduleName).values()) {
         if (c.type === 'metadata') continue;
-        rows.push([c.id, c.category, c.type, c.description,
-            c.inputs.map((i) => [i.interface, i.max ?? '', i.argument ?? '', i.step ?? '']),
-            c.outputs.map((o) => [o.type, o.max ?? '', o.maxLength ?? '']),
-            c.positions]);
+        rows.push(rowOf(c));
     }
     return rows.sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0], 'en', { numeric: true }));
 }
 
-module.exports = { isDocDir, detectDocDir, savedGamesDir, listModules, matchAircraft, getControl, lookupRows };
+module.exports = { isDocDir, detectDocDir, savedGamesDir, listModules, matchAircraft, getControl, lookupRows, rowOf, addressIndex };

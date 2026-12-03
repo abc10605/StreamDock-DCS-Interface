@@ -116,6 +116,7 @@ I18N_TEXT.zh_HK = {
     'Display (screen / key)': '顯示（螢幕／按鍵）',
     'Label while "on" (after the first press)': '「開」時的標籤（第一次按下之後）',
     'Show the label instead of a value (large, centered)': '以標籤取代數值顯示（大字、置中）',
+    'Show the range bar': '顯示範圍進度條',
     'Value DCS ID (text shown on screen)': '數值 DCS ID（顯示在畫面上的文字）',
     'Empty: shows the rotary value itself.': '留空：顯示旋鈕自己的值。',
     'Value control (text shown on screen)': '數值控制項（顯示在畫面上的文字）',
@@ -186,7 +187,18 @@ I18N_TEXT.zh_HK = {
     'Go to the previous option instead of the next': '改為選上一個選項，而不是下一個',
     'Decrease instead of increase': '改為遞減，而不是遞增',
     'Press command (optional)': '按下指令（選填）',
-    // ---- what a fill changed
+    // ---- detect a control from the cockpit
+    'Detect from cockpit': '從駕駛艙偵測',
+    'Stop detecting': '停止偵測',
+    'Choose a module first.': '請先選一個模組。',
+    'Detection stopped (it listens for two minutes).': '偵測已停止（最多監聽兩分鐘）。',
+    'No DCS-BIOS data: start a mission (or check the connection below).': '沒有收到 DCS-BIOS 資料：請先啟動任務（或檢查下方的連線）。',
+    'Do not touch anything in the cockpit for a moment...': '請稍等，先不要碰駕駛艙裡的任何東西…',
+    'Found: click the control you meant.': '找到了：請點選你要的控制項。',
+    'Now operate the control in the cockpit (a switch, a knob or a button).': '現在請在駕駛艙裡操作那個控制項（開關、旋鈕或按鈕）。',
+    '{from} -> {to}': '{from} → {to}',
+    'text: {text}': '文字：{text}',
+    'reports a value only': '只回報數值',    // ---- what a fill changed
     'Changed: {fields}': '已修改：{fields}',
     ', ': '、',
     'State / lamp': '狀態／燈號',
