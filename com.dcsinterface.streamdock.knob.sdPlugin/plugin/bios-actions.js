@@ -1,8 +1,8 @@
 // Runtime behaviour of the knob actions when their source is DCS-BIOS (settings.source === 'bios').
 const L = require('./logic');
 const docs = require('./bios-docs');
+const { OPTIMISTIC_MS } = require('./timing');
 
-const OPTIMISTIC_MS = 600;
 const PULSE_STEP_LIMIT = 20;
 const DEFAULT_VARIABLE_STEP = 3200;
 const SPRING_HOLD_MS = 60; // how long a spring-return dial is held at its end

@@ -8,10 +8,10 @@
 //   state_control /
 //   state_value        the option is active while this control's integer value equals state_value
 const docs = require('./bios-docs');
+const { OPTIMISTIC_MS } = require('./timing');
 const { selectorHitTest } = require('./render');
 const { identifierOk, argumentOk } = require('./bios-actions');
 
-const OPTIMISTIC_MS = 600;
 const RELEASE_DELAY_MS = 80; // momentary buttons: the release follows the press after a short moment
 
 function createSelectorActions({ plugin, bios, runtime, scheduleRender, getDocDir, log }) {

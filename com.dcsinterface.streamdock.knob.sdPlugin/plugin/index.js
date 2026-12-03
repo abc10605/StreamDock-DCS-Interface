@@ -3,22 +3,18 @@
 // actions and the image/title monitors, rebuilt on the StreamDock Node.js SDK for Knob controllers.
 const { Plugins, Actions, log } = require('./utils/plugin');
 const L = require('./logic');
-const { DcsLink, normalizeConnection } = require('./dcs');
-const { BiosLink, normalizeBios } = require('./bios');
+const { DcsLink } = require('./dcs');
+const { BiosLink } = require('./bios');
 const { createBiosActions } = require('./bios-actions');
 const biosDocs = require('./bios-docs');
 const { createSelectorActions } = require('./selector-actions');
+const { createConditions } = require('./conditions');
+const { createCommands } = require('./commands');
+const { createPiMessages } = require('./pi-messages');
 const { renderKnob, renderSelector, renderLabel } = require('./render');
-const lookup = require('./lookup');
+const { OPTIMISTIC_MS, MIN_RENDER_MS } = require('./timing');
 
 const plugin = new Plugins();
-
-// After a rotation, trust our own value over DCS for a moment: exported state lags behind fast turns.
-const OPTIMISTIC_MS = 600;
-const MIN_RENDER_MS = 60;
-const PULSE_MS = 80;
-const MAX_DEBUG_ENTRIES = 300;
-const LOOKUP_CHUNK = 150;
 
 // Default settings of every action and the key -> behaviour map are shared with the Property Inspector.
 const { DEFAULTS, BEHAVIOR } = require('../shared/defaults');
@@ -190,110 +186,10 @@ function untrack(context) {
 
 // ---- conditions -------------------------------------------------------------------------------------------------
 
-const conditions = new Map(); // condition name -> current value ('' / missing = no value: the actions use their own settings)
-const NO_LINKS = new Set(['label', 'condition']); // behaviours that never need a DCS connection
-const conditionValue = (name) => conditions.get(String(name ?? '').trim()) ?? '';
-const followedCondition = (raw) => String(raw?.condition_name ?? '').trim();
+const { applyEffective, applyConditions, loadConditions, pressCondition, conditionView, conditionCatalog } = createConditions({
+    plugin, Plugins, runtime, DEFAULTS, scheduleRender, ensureLinks
+});
 
-function loadConditions(saved) {
-    conditions.clear();
-    for (const [name, value] of Object.entries(saved && typeof saved === 'object' ? saved : {})) {
-        if (typeof value === 'string' && value !== '') conditions.set(name, value);
-    }
-}
-
-function saveConditions() {
-    plugin.setGlobalSettings({ ...(Plugins.globalSettings || {}), conditions: Object.fromEntries(conditions) });
-}
-
-// The settings an action runs with (its own, or the variant of the condition it follows).
-function applyEffective(context) {
-    const rt = runtime.get(context);
-    if (!rt?.raw) return;
-    plugin[rt.kind].data[context] = L.effectiveSettings(DEFAULTS[rt.kind], rt.raw, conditionValue(followedCondition(rt.raw)));
-}
-
-function resetTransient(rt) {
-    Object.assign(rt, {
-        local: null, optimistic: null, latched: false, latchOptimistic: null, secondPhase: false,
-        biosOptimistic: null, selectorOptimistic: null
-    });
-}
-
-// A condition changed (name) or all were reloaded (undefined): re-resolve the followers and repaint them and the buttons.
-function applyConditions(name) {
-    for (const [context, rt] of runtime) {
-        if (rt.behavior === 'condition') {
-            scheduleRender(context, true);
-        } else if (rt.raw && (name === undefined || followedCondition(rt.raw) === name)) {
-            resetTransient(rt);
-            applyEffective(context);
-            if (!NO_LINKS.has(rt.behavior)) ensureLinks(plugin[rt.kind].data[context], rt.kind);
-            scheduleRender(context, true);
-        }
-    }
-}
-
-function setCondition(name, value) {
-    const key = String(name ?? '').trim();
-    if (!key || conditionValue(key) === value) return false;
-    if (value === '') conditions.delete(key);
-    else conditions.set(key, value);
-    saveConditions();
-    applyConditions(key);
-    return true;
-}
-
-function pressCondition(context, s) {
-    if (!s || !runtime.has(context)) return;
-    const name = followedCondition(s);
-    if (!name) {
-        plugin.showAlert(context);
-        return;
-    }
-    setCondition(name, L.nextConditionValue(s, conditionValue(name)));
-    scheduleRender(context, true);
-}
-
-function conditionView(s) {
-    const name = followedCondition(s);
-    const current = name ? conditionValue(name) : '';
-    const value = String(s.condition_value ?? '').trim();
-    const cycle = s.condition_mode === 'cycle';
-    const base = { lampStyle: s.lamp_style, lampColor: s.lamp_color };
-    if (!name) return { ...base, label: '', value: 'SET NAME', warn: true, lamp: null };
-    const lit = cycle ? current !== '' : current === value;
-    if (cycle) return { ...base, label: s.label || name, value: current || '--', lamp: lit ? 1 : 0 };
-    return { ...base, label: s.label || value || 'DEFAULT', value: null, labelOnly: true, lamp: lit ? 1 : 0 };
-}
-
-// What the Property Inspector can suggest and show: names and values in use on the visible pages, and the live values.
-function conditionCatalog() {
-    const values = new Map();
-    const add = (name, value) => {
-        const key = String(name ?? '').trim();
-        if (!key) return;
-        if (!values.has(key)) values.set(key, new Set());
-        if (value) values.get(key).add(String(value).trim());
-    };
-    for (const rt of runtime.values()) {
-        const raw = rt.raw;
-        if (!raw) continue;
-        add(raw.condition_name);
-        if (rt.behavior === 'condition') {
-            add(raw.condition_name, raw.condition_value);
-            for (const item of String(raw.condition_values ?? '').split(',')) add(raw.condition_name, item.trim());
-        } else {
-            for (const key of Object.keys(raw.variants && typeof raw.variants === 'object' ? raw.variants : {})) add(raw.condition_name, key);
-        }
-    }
-    for (const [name, value] of conditions) add(name, value);
-    return {
-        current: Object.fromEntries(conditions),
-        names: [...values.keys()].sort(),
-        values: Object.fromEntries([...values].map(([name, set]) => [name, [...set].sort()]))
-    };
-}
 
 // ExportScript always; DCS-BIOS only once an action (or the Property Inspector) needs it.
 function ensureLinks(s, kind) {
@@ -307,262 +203,15 @@ function ensureBios() {
 
 // ---- commands -------------------------------------------------------------------------------------------------
 
-function pressTarget(kind, s) {
-    return kind === 'rotary'
-        ? { enabled: !!s.push_enabled, device: s.push_device_id, button: s.push_button_id }
-        : { enabled: true, device: s.device_id, button: s.button_id };
-}
+const { press, release, pulse, toggleSwitch, rotate, withLatch } = createCommands({
+    plugin, runtime, dcs, biosActions, usesBios, lampState, hasId, readRange, currentValue, scheduleRender
+});
 
-function sendValue(context, device, button, value) {
-    if (!hasId(device) || !hasId(button) || !L.parseDecimal(value)) {
-        plugin.showAlert(context);
-        return false;
-    }
-    return dcs.sendCommand(device, button, String(value).trim());
-}
-
-// ---- second press (push / key): every second press sends the "off" command ---------------------------------------
-
-const latchEnabled = (rt, s) => rt.behavior === 'push' && !!s.second_press_enabled;
-const lampOf = (s) => (usesBios(s) ? biosActions.lampState(s) : lampState(s));
-
-// Is the button "on" (so the next press is the second one)? A state / lamp source wins; without one we count presses.
-function isLatched(context, s) {
-    const rt = runtime.get(context);
-    if (rt.latchOptimistic && Date.now() - rt.latchOptimistic.at < OPTIMISTIC_MS) return rt.latchOptimistic.value;
-    const lamp = lampOf(s);
-    return lamp === null ? rt.latched : !!lamp;
-}
-
-function withLatch(context, s, view) {
-    const rt = runtime.get(context);
-    if (!latchEnabled(rt, s)) return view;
-    const on = isLatched(context, s);
-    return {
-        ...view,
-        lamp: view.lamp === null || view.lamp === undefined ? (on ? 1 : 0) : view.lamp,
-        label: on && s.second_label ? s.second_label : view.label
-    };
-}
-
-function press(context, s) {
-    const rt = runtime.get(context);
-    if (!rt || !s) return;
-    rt.pressed = true;
-    const latch = latchEnabled(rt, s);
-    rt.secondPhase = latch && isLatched(context, s);
-    const sent = usesBios(s) ? biosActions.press(context, s, rt.secondPhase) : pressExportScript(context, s, rt.secondPhase);
-    if (latch && sent !== false) {
-        rt.latched = !rt.secondPhase;
-        rt.latchOptimistic = { value: rt.latched, at: Date.now() };
-        scheduleRender(context);
-        clearTimeout(rt.expiryTimer);
-        rt.expiryTimer = setTimeout(() => scheduleRender(context), OPTIMISTIC_MS + 30);
-    }
-}
-
-function pressExportScript(context, s, second) {
-    const target = pressTarget(runtime.get(context).behavior, s);
-    if (!target.enabled) return undefined;
-    return sendValue(context, target.device, target.button, second ? s.second_press_value : s.press_value);
-}
-
-function release(context, s) {
-    const rt = runtime.get(context);
-    if (!rt || !s) return undefined;
-    rt.pressed = false;
-    const second = rt.secondPhase;
-    if (usesBios(s)) return biosActions.release(context, s, second);
-    const target = pressTarget(runtime.get(context).behavior, s);
-    const value = second ? s.second_release_value : s.release_value;
-    if (target.enabled && !(s.disable_release_check && !second) && String(value ?? '').trim() !== '') {
-        sendValue(context, target.device, target.button, value);
-    }
-    return undefined;
-}
-
-function pulse(context, s) {
-    const rt = runtime.get(context);
-    if (!rt || !s) return;
-    clearTimeout(rt.pulseTimer);
-    press(context, s);
-    rt.pulseTimer = setTimeout(() => release(context, s), PULSE_MS);
-}
-
-function toggleSwitch(context, s) {
-    if (!s || !runtime.has(context)) return;
-    if (usesBios(s)) {
-        biosActions.toggle(context, s);
-        return;
-    }
-    const lamp = lampState(s);
-    const value = lamp ? s.send_when_second_state_value : s.send_when_first_state_value;
-    sendValue(context, s.device_id, s.button_id, value);
-}
-
-function rotate(context, s, ticks) {
-    if (!s || !runtime.has(context)) return;
-    if (usesBios(s)) {
-        biosActions.rotate(context, s, ticks);
-        return;
-    }
-    const rt = runtime.get(context);
-    const range = readRange(s);
-    if (!Number.isFinite(ticks) || ticks === 0) return;
-    if (!range || !hasId(s.device_id) || !hasId(s.button_id)) {
-        plugin.showAlert(context);
-        return;
-    }
-    const current = currentValue(context, s, range);
-    const next = L.applyTicks(current, s.invert_direction ? -ticks : ticks, range.step, range.min, range.max,
-        !!s.increment_cycle_allowed_check);
-    rt.local = next;
-    rt.optimistic = { value: next, at: Date.now() };
-    dcs.sendCommand(s.device_id, s.button_id, L.formatDecimal(next));
-    scheduleRender(context);
-    clearTimeout(rt.expiryTimer);
-    rt.expiryTimer = setTimeout(() => scheduleRender(context), OPTIMISTIC_MS + 30);
-}
 
 // ---- Property Inspector messages --------------------------------------------------------------------------------
 
-const lookupCache = new Map(); // "<dcs path>|<module id>" -> rows
+const { handlePropertyInspector } = createPiMessages({ plugin, Plugins, dcs, bios, log, getDocDir, ensureBios, conditionCatalog });
 
-function saveLookupSettings(patch) {
-    const current = Plugins.globalSettings || {};
-    plugin.setGlobalSettings({ ...current, lookup: { ...(current.lookup || {}), ...patch } });
-}
-
-function handleLookup(payload, reply) {
-    switch (payload.cmd) {
-        case 'lookupInit': {
-            const saved = Plugins.globalSettings?.lookup || {};
-            const dcsPath = lookup.isDcsPath(saved.dcsPath) ? saved.dcsPath : lookup.detectDcsPath();
-            const modules = lookup.listModules(dcsPath);
-            const live = lookup.matchLiveModule(modules, dcs.module);
-            const selected = live?.id || modules.find((m) => m.id === saved.module)?.id || '';
-            reply({ event: 'lookupInit', dcsPath, modules, selected, liveModule: dcs.module, liveMatch: live?.id || '' });
-            break;
-        }
-        case 'lookupPath': {
-            const dcsPath = String(payload.path || '').trim();
-            const valid = lookup.isDcsPath(dcsPath);
-            if (valid) saveLookupSettings({ dcsPath });
-            reply({ event: 'lookupModules', dcsPath, valid, modules: valid ? lookup.listModules(dcsPath) : [] });
-            break;
-        }
-        case 'lookupData': {
-            const dcsPath = String(payload.path || '').trim();
-            const entry = lookup.listModules(dcsPath).find((m) => m.id === payload.moduleId);
-            const cacheKey = `${dcsPath}|${payload.moduleId}`;
-            try {
-                if (!entry) throw new Error('Module not found in this DCS installation');
-                if (payload.force) lookupCache.delete(cacheKey);
-                if (!lookupCache.has(cacheKey)) lookupCache.set(cacheKey, lookup.extractRows(dcsPath, entry));
-                const rows = lookupCache.get(cacheKey);
-                saveLookupSettings({ dcsPath, module: payload.moduleId });
-                for (let offset = 0; offset === 0 || offset < rows.length; offset += LOOKUP_CHUNK) {
-                    reply({ event: 'lookupData', moduleId: payload.moduleId, total: rows.length, offset,
-                        rows: rows.slice(offset, offset + LOOKUP_CHUNK) });
-                }
-            } catch (error) {
-                log.warn('ID lookup failed', payload.moduleId, error.message);
-                reply({ event: 'lookupError', moduleId: payload.moduleId, message: String(error.message).replace(/^\[string "[^"]*"\]:\d+: /, '') });
-            }
-            break;
-        }
-        default:
-    }
-}
-
-function saveBiosSettings(patch) {
-    const current = Plugins.globalSettings || {};
-    plugin.setGlobalSettings({ ...current, bios: { ...(current.bios || {}), ...patch } });
-}
-
-function handleBiosLookup(payload, reply) {
-    switch (payload.cmd) {
-        case 'biosInit': {
-            ensureBios();
-            const docDir = getDocDir();
-            const modules = biosDocs.listModules(docDir);
-            const live = biosDocs.matchAircraft(docDir, bios.stream.aircraft);
-            const saved = Plugins.globalSettings?.bios?.module;
-            const selected = (live && modules.includes(live) && live) || (modules.includes(saved) ? saved : '');
-            reply({ event: 'biosInit', docDir, valid: biosDocs.isDocDir(docDir), modules, selected,
-                aircraft: bios.stream.aircraft, liveMatch: live });
-            break;
-        }
-        case 'biosPath': {
-            const docDir = String(payload.path || '').trim();
-            const valid = biosDocs.isDocDir(docDir);
-            if (valid) saveBiosSettings({ docDir });
-            reply({ event: 'biosModules', docDir, valid, modules: valid ? biosDocs.listModules(docDir) : [] });
-            break;
-        }
-        case 'biosData': {
-            const docDir = String(payload.path || '').trim();
-            try {
-                if (!biosDocs.listModules(docDir).includes(payload.module)) throw new Error('Module not found in the DCS-BIOS documentation');
-                const rows = biosDocs.lookupRows(docDir, payload.module);
-                saveBiosSettings({ docDir, module: payload.module });
-                for (let offset = 0; offset === 0 || offset < rows.length; offset += LOOKUP_CHUNK) {
-                    reply({ event: 'biosData', module: payload.module, total: rows.length, offset,
-                        rows: rows.slice(offset, offset + LOOKUP_CHUNK) });
-                }
-            } catch (error) {
-                log.warn('DCS-BIOS lookup failed', payload.module, error.message);
-                reply({ event: 'biosError', module: payload.module, message: error.message });
-            }
-            break;
-        }
-        default:
-    }
-}
-
-function handlePropertyInspector({ action, context, payload = {} }) {
-    const reply = (body) => plugin.ws.send(JSON.stringify({
-        event: 'sendToPropertyInspector', action, context, payload: body
-    }));
-    const publishStatus = () => reply({
-        event: 'status', status: dcs.status(), bios: bios.status(), biosActive: bios.active, conditions: conditionCatalog()
-    });
-    if (String(payload.cmd).startsWith('lookup')) {
-        handleLookup(payload, reply);
-        return;
-    }
-    if (String(payload.cmd).startsWith('bios')) {
-        handleBiosLookup(payload, reply);
-        return;
-    }
-    switch (payload.cmd) {
-        case 'status':
-            publishStatus();
-            break;
-        case 'setConnection': {
-            const connection = normalizeConnection(payload.connection);
-            const settings = { ...Plugins.globalSettings, connection };
-            if (payload.bios) settings.bios = { ...(Plugins.globalSettings?.bios || {}), ...normalizeBios(payload.bios) };
-            plugin.setGlobalSettings(settings);
-            dcs.connect(connection);
-            if (payload.bios) bios.connect(settings.bios);
-            setTimeout(publishStatus, 300);
-            break;
-        }
-        case 'reset':
-            dcs.sendReset();
-            setTimeout(publishStatus, 500);
-            break;
-        case 'values': {
-            const rows = [...dcs.values.entries()].sort((a, b) => a[0] - b[0]);
-            const lines = rows.slice(0, MAX_DEBUG_ENTRIES).map(([id, value]) => `${id}=${value}`);
-            if (rows.length > MAX_DEBUG_ENTRIES) lines.push(`... ${rows.length - MAX_DEBUG_ENTRIES} more`);
-            reply({ event: 'values', module: dcs.module, text: lines.join('\n') });
-            break;
-        }
-        default:
-    }
-}
 
 // ---- actions --------------------------------------------------------------------------------------------------
 
