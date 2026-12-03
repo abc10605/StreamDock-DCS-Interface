@@ -625,6 +625,37 @@
         border-color: #ff6b6b !important;
     }
 
+    .flash {
+        animation: flash 1.8s ease-out;
+    }
+
+    @keyframes flash {
+        0% {
+            box-shadow: 0 0 0 3px #5aa5ff;
+            background-color: #cfe6ff;
+        }
+
+        100% {
+            box-shadow: 0 0 0 0 transparent;
+        }
+    }
+
+    .lk-changed {
+        margin-top: 2px;
+        color: #7fd1a0;
+    }
+
+    .invalid-feedback {
+        display: none;
+        margin-top: 2px;
+        color: #ff8a8a;
+        font-size: 11px;
+    }
+
+    .is-invalid + .invalid-feedback {
+        display: block;
+    }
+
     ::-webkit-scrollbar {
         display: none;
     }

@@ -252,7 +252,10 @@ function renderBiosSelection() {
         const button = document.createElement('button');
         button.className = `btn btn-sm ${primary ? 'btn-primary' : 'btn-secondary'}`;
         button.textContent = t(label);
-        button.addEventListener('click', () => { bk.result.textContent = handler(c); });
+        button.addEventListener('click', () => {
+            lastApplied = [];
+            showChanges(bk.result, handler(c));
+        });
         bk.actions.appendChild(button);
     }
 }

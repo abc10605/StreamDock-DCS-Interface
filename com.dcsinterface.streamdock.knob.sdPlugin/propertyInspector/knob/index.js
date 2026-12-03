@@ -110,12 +110,53 @@ const isEmptyOrNumber = (text) => text === '' || /^[+-]?(\d+\.?\d*|\.\d+)$/.test
 const isEmptyOrInteger = (text) => text === '' || /^\d+$/.test(text);
 const isEmptyOrSigned = (text) => text === '' || /^[+-]?\d+$/.test(text);
 
-function validate(el) {
+const valueOf = (key) => (document.querySelector(`[data-key="${key}"]`)?.value ?? '').trim();
+const scaleOn = () => [...document.querySelectorAll('[data-key="scale_enabled"]')].some((box) => box.checked);
+
+// Rules that involve more than one field; a field is re-checked when one it depends on changes (RELATED).
+const RELATED = { increment_min: ['increment_max'], increment_max: ['increment_min'], scale_in_min: ['scale_in_max'] };
+function relationProblem(key, text) {
+    if (text === '') return '';
+    switch (key) {
+        case 'increment_value': return Number(text) <= 0 ? t('Must be greater than 0.') : '';
+        case 'increment_min': return valueOf('increment_max') !== '' && Number(text) > Number(valueOf('increment_max')) ? t('Must not be greater than Range max.') : '';
+        case 'increment_max': return valueOf('increment_min') !== '' && Number(text) < Number(valueOf('increment_min')) ? t('Must not be smaller than Range min.') : '';
+        case 'scale_in_max': return scaleOn() && valueOf('scale_in_min') !== '' && Number(text) === Number(valueOf('scale_in_min')) ? t('Must differ from Input min.') : '';
+        case 'scale_decimals': return Number(text) > 4 ? t('Use 0 to 4 decimals.') : '';
+        default: return '';
+    }
+}
+
+// The reason a value is not accepted, or '' when it is fine.
+function fieldProblem(el) {
     const key = el.dataset.key;
-    if (el.type === 'checkbox' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || key === 'label' || el.dataset.type === 'text') return;
+    if (el.type === 'checkbox' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || key === 'label' || el.dataset.type === 'text') return '';
     const text = el.value.trim();
-    const ok = el.dataset.type === 'number' ? isEmptyOrNumber(text) : (el.dataset.type === 'signed' ? isEmptyOrSigned(text) : isEmptyOrInteger(text));
-    el.classList.toggle('is-invalid', !ok);
+    if (el.dataset.type === 'number') {
+        if (!isEmptyOrNumber(text)) return t('Enter a number (e.g. 0.1).');
+    } else if (el.dataset.type === 'signed') {
+        if (!isEmptyOrSigned(text)) return t('Enter a whole number (e.g. 3, or -3 from the end).');
+    } else if (!isEmptyOrInteger(text)) {
+        return t('Enter a whole number, 0 or more (e.g. 12).');
+    }
+    return relationProblem(key, text);
+}
+
+function validate(el) {
+    const problem = fieldProblem(el);
+    el.classList.toggle('is-invalid', !!problem);
+    let note = el.nextElementSibling;
+    if (!note?.classList.contains('invalid-feedback')) {
+        if (!problem) return;
+        note = document.createElement('div');
+        note.className = 'invalid-feedback';
+        el.after(note);
+    }
+    note.textContent = problem;
+}
+
+function validateRelated(key) {
+    for (const other of RELATED[key] || []) for (const el of document.querySelectorAll(`[data-key="${other}"]`)) validate(el);
 }
 
 function applyKind() {
@@ -282,6 +323,8 @@ for (const el of fields()) {
         const key = el.dataset.key;
         writeSetting(key, el.type === 'checkbox' ? el.checked : el.value.trim(), isBaseField(el));
         validate(el);
+        validateRelated(key);
+        if (key === 'scale_enabled') validateRelated('scale_in_min');
         for (const other of document.querySelectorAll(`[data-key="${key}"]`)) { // one setting, one input per data source
             if (other === el) continue;
             if (other.type === 'checkbox') other.checked = el.checked;

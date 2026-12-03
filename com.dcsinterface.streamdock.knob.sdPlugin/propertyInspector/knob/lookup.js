@@ -137,6 +137,59 @@ function renderList() {
 
 // ---- fill settings --------------------------------------------------------------------------------------------
 
+// What the last fill changed, so the result can name the fields and the form can show them (see showChanges).
+let lastApplied = [];
+
+// Fields that have no label of their own in the form.
+const FIELD_LABELS = { dcs_id_compare_monitor: tx('State / lamp'), bios_state_control: tx('State / lamp'), dcs_id_compare_condition: tx('State / lamp'), dcs_id_comparison_value: tx('State / lamp') };
+
+function fieldLabel(key) {
+    if (FIELD_LABELS[key]) return t(FIELD_LABELS[key]);
+    const els = [...document.querySelectorAll(`[data-key="${key}"]`)];
+    const el = els.find((e) => !e.closest('[hidden]')) || els[0];
+    const label = el?.closest('div')?.querySelector('label');
+    return (label ? label.textContent : key).trim();
+}
+
+function flashFields(keys) {
+    let scrolled = false;
+    for (const key of keys) {
+        for (const el of document.querySelectorAll(`[data-key="${key}"]`)) {
+            if (el.closest('[hidden]')) continue;
+            el.classList.remove('flash');
+            void el.offsetWidth; // restart the animation
+            el.classList.add('flash');
+            setTimeout(() => el.classList.remove('flash'), 1800);
+            const box = el.getBoundingClientRect();
+            if (!scrolled && (box.top < 0 || box.bottom > window.innerHeight)) {
+                el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                scrolled = true;
+            }
+        }
+    }
+}
+
+// Shows the message of a fill and, under it, which fields it changed; those fields flash in the form.
+function showChanges(resultEl, message) {
+    const keys = [...new Set(lastApplied)];
+    resultEl.textContent = message;
+    if (keys.length) {
+        const note = document.createElement('div');
+        note.className = 'lk-changed';
+        note.textContent = t('Changed: {fields}', { fields: keys.map(fieldLabel).join(t(', ')) });
+        resultEl.appendChild(note);
+        flashFields(keys);
+    }
+    if (kind() === 'selector') { // the options list is what a selector fill changes
+        const list = document.getElementById('selItems');
+        list.classList.remove('flash');
+        void list.offsetWidth;
+        list.classList.add('flash');
+        setTimeout(() => list.classList.remove('flash'), 1800);
+    }
+    lastApplied = [];
+}
+
 function setValues(values) {
     const defaults = defaultsFor();
     const applied = [];
@@ -150,6 +203,7 @@ function setValues(values) {
             validate(el);
         }
         applied.push(`${key}=${value}`);
+        lastApplied.push(key);
     }
     updateMappingVisibility();
     return applied;
@@ -258,7 +312,10 @@ function renderSelection() {
         const button = document.createElement('button');
         button.className = `btn btn-sm ${primary ? 'btn-primary' : 'btn-secondary'}`;
         button.textContent = t(label);
-        button.addEventListener('click', () => { lk.result.textContent = handler(row); });
+        button.addEventListener('click', () => {
+            lastApplied = [];
+            showChanges(lk.result, handler(row));
+        });
         lk.actions.appendChild(button);
     }
 }

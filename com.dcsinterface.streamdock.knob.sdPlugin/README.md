@@ -124,6 +124,18 @@ Improvements over upstream for knobs: multi-tick events, an optimistic value for
 stale exported value, numeric-tolerant value mapping, invert direction, a `SETUP` / `SET STATE ID` warning on the screen,
 and `touchTap` on the N4 Pro screen (handled as a press, per Mirabox guidance, next to `dialDown`/`dialUp`).
 
+## Settings page
+
+- **Short by default**: the shared *DCS connection* panel is collapsed to one line (`ExportScript: receiving / DCS-BIOS: no data`,
+  coloured; it opens itself once when a port is busy), and *Value formatting* (mapping, scaling, substring) is collapsed too,
+  opening by itself when one of them is in use.
+- **A rejected value says why**: under the field, in red, e.g. `Enter a whole number, 0 or more`, `Must be greater than 0`
+  (increment per tick), `Must not be smaller than Range min`, `Must differ from Input min` (scaling), `Use 0 to 4 decimals`. The
+  rules that involve two fields are re-checked when either one changes.
+- **A lookup fill shows what it changed**: the result lists the fields it filled (`Changed: Module, Control, ...`) and those
+  fields flash in the form; the page scrolls to the first one only when it is out of view. A mode selector fill flashes the
+  options list.
+
 ## Languages
 
 The action names are translated into 14 languages (the generated `<language>.json` files). The **settings page** (Property

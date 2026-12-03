@@ -186,7 +186,19 @@ I18N_TEXT.zh_HK = {
     'Go to the previous option instead of the next': '改為選上一個選項，而不是下一個',
     'Decrease instead of increase': '改為遞減，而不是遞增',
     'Press command (optional)': '按下指令（選填）',
-    // ---- connection status
+    // ---- what a fill changed
+    'Changed: {fields}': '已修改：{fields}',
+    ', ': '、',
+    'State / lamp': '狀態／燈號',
+    // ---- field problems
+    'Enter a number (e.g. 0.1).': '請輸入數字（例如 0.1）。',
+    'Enter a whole number (e.g. 3, or -3 from the end).': '請輸入整數（例如 3，或用 -3 表示從尾端算起）。',
+    'Enter a whole number, 0 or more (e.g. 12).': '請輸入 0 以上的整數（例如 12）。',
+    'Must be greater than 0.': '必須大於 0。',
+    'Must not be greater than Range max.': '不可大於範圍最大值。',
+    'Must not be smaller than Range min.': '不可小於範圍最小值。',
+    'Must differ from Input min.': '必須與輸入最小值不同。',
+    'Use 0 to 4 decimals.': '請使用 0 到 4 位小數。',    // ---- connection status
     ', last packet {seconds} s ago': '，最後一個封包是 {seconds} 秒前',
     'ExportScript: cannot listen on {where} ({error}). Commands are still sent, but values are not read back, so the knob tracks its own value.':
         'ExportScript：無法在 {where} 監聽（{error}）。指令仍會送出，但不會讀回數值，所以旋鈕只會記住自己的值。',
