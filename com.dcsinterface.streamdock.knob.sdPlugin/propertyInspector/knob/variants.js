@@ -20,7 +20,10 @@ let conditionInfo = { current: {}, names: [], values: {} };
 const followedName = () => String($settings?.condition_name ?? '').trim();
 const FORBIDDEN_VALUES = ['__proto__', 'constructor', 'prototype'];
 
+// The plugin answers every 2 s: a list that is rebuilt with the same items would close the suggestions the user has open.
 function fillDatalist(list, items) {
+    const same = list.options.length === items.length && items.every((item, i) => list.options[i].value === item);
+    if (same) return;
     list.textContent = '';
     for (const item of items) {
         const option = document.createElement('option');
